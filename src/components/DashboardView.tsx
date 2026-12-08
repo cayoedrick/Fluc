@@ -439,6 +439,44 @@ export function DashboardView({
 
   const dashboardTotalExpenses = dashboardExpenseLancamentos + dashboardExpenseCartoes;
 
+  const dashboardExpenseProvaveis = React.useMemo(() => {
+    if (isCurrentMonthDefined) return 0;
+    const activeForMonth = provavelLancamentos.filter(
+      (l) => !l.mesesFinalizados?.includes(currentDate)
+    );
+    if (activeTab === 'cartoes') {
+      return activeForMonth
+        .filter((l) =>
+          selectedCartaoId === 'all' ? Boolean(l.cartaoId) : l.cartaoId === selectedCartaoId
+        )
+        .reduce((sum, l) => sum + l.valor, 0);
+    }
+    if (activeTab === 'contas') {
+      if (selectedContaId === 'all') {
+        return activeForMonth.reduce((sum, l) => sum + l.valor, 0);
+      }
+      const linkedCardIds = new Set(
+        cartoes.filter((c) => c.contaVinculadaId === selectedContaId).map((c) => c.id)
+      );
+      return activeForMonth
+        .filter(
+          (l) =>
+            l.contaId === selectedContaId ||
+            (l.cartaoId ? linkedCardIds.has(l.cartaoId) : false)
+        )
+        .reduce((sum, l) => sum + l.valor, 0);
+    }
+    return 0;
+  }, [
+    isCurrentMonthDefined,
+    provavelLancamentos,
+    currentDate,
+    activeTab,
+    selectedContaId,
+    selectedCartaoId,
+    cartoes
+  ]);
+
   // Custom calculation: Sum of all revenues (receitas) regardless of consolidation
   const dashboardTotalReceitas = React.useMemo(() => {
     let sum = 0;
@@ -1231,9 +1269,19 @@ export function DashboardView({
               <span className="text-[9px] sm:text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block truncate">DESPESAS</span>
               <HelpCircle size={10} className="text-[var(--text-discreto)] shrink-0" />
             </div>
-            <p className="text-sm xs:text-base sm:text-lg font-extrabold text-[#d03c4d] tracking-tight truncate" title={formatCurrency(dashboardTotalExpenses)}>
-              R$ {formatCurrency(dashboardTotalExpenses)}
-            </p>
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <p className="text-sm xs:text-base sm:text-lg font-extrabold text-[#d03c4d] tracking-tight truncate" title={formatCurrency(dashboardTotalExpenses)}>
+                R$ {formatCurrency(dashboardTotalExpenses)}
+              </p>
+              {!isCurrentMonthDefined && dashboardExpenseProvaveis > 0 && (
+                <span
+                  className="text-xs font-extrabold text-[#6c00ff] whitespace-nowrap"
+                  title="Total de despesas considerando Despesas Indefinidas"
+                >
+                  (R$ {formatCurrency(dashboardTotalExpenses + dashboardExpenseProvaveis)})
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -1847,12 +1895,37 @@ export function DashboardView({
                 </p>
               </div>
 
+              {/* Despesas Indefinidas */}
+              {!isCurrentMonthDefined && dashboardExpenseProvaveis > 0 && (
+                <div className="p-3.5 bg-[#6c00ff]/10 border border-[#6c00ff]/30 rounded-[16px] space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-[#6c00ff]">Despesas Indefinidas</span>
+                    <span className="text-xs font-extrabold text-[#6c00ff]">
+                      R$ {formatCurrency(dashboardExpenseProvaveis)}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-[var(--text-discreto)]">
+                    Soma das despesas indefinidas que ainda influenciam este período.
+                  </p>
+                </div>
+              )}
+
               {/* Total Geral */}
-              <div className="p-4 bg-[var(--bg-tertiary)]/30 border border-[var(--bg-tertiary)] rounded-[16px] flex justify-between items-center">
+              <div className="p-4 bg-[var(--bg-tertiary)]/30 border border-[var(--bg-tertiary)] rounded-[16px] flex justify-between items-center gap-2">
                 <span className="text-xs font-extrabold text-[var(--text-general)]">Total de Saídas</span>
-                <span className="text-sm font-extrabold text-[#d03c4d]">
-                  R$ {formatCurrency(dashboardTotalExpenses)}
-                </span>
+                <div className="flex flex-wrap items-baseline justify-end gap-1.5">
+                  <span className="text-sm font-extrabold text-[#d03c4d]">
+                    R$ {formatCurrency(dashboardTotalExpenses)}
+                  </span>
+                  {!isCurrentMonthDefined && dashboardExpenseProvaveis > 0 && (
+                    <span
+                      className="text-xs font-extrabold text-[#6c00ff]"
+                      title="Total de despesas considerando Despesas Indefinidas"
+                    >
+                      (R$ {formatCurrency(dashboardTotalExpenses + dashboardExpenseProvaveis)})
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
