@@ -124,6 +124,7 @@ export interface FlucState {
   metas: MetaFinanceira[];
   metaContribuicoes: MetaContribuicao[];
   theme: 'dark' | 'clean';
+  mesesDefinidos?: string[];
   deletedIds?: string[];
   lastSyncUpload?: number;
   lastSyncDownload?: number;

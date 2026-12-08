@@ -41,6 +41,7 @@ export function useFlucState() {
             metas: parsed.metas || [],
             metaContribuicoes: parsed.metaContribuicoes || [],
             deletedIds: parsed.deletedIds || [],
+            mesesDefinidos: parsed.mesesDefinidos || [],
             theme: (parsed.theme || 'clean') as 'clean' | 'dark'
           };
         }
@@ -251,6 +252,10 @@ export function useFlucState() {
     }
 
     if (next.theme !== prev.theme) {
+      changed = true;
+    }
+
+    if (JSON.stringify(next.mesesDefinidos || []) !== JSON.stringify(prev.mesesDefinidos || [])) {
       changed = true;
     }
 
@@ -708,6 +713,7 @@ export function useFlucState() {
         cofrinhoHistorico: [],
         metas: [],
         metaContribuicoes: [],
+        mesesDefinidos: [],
         deletedIds: Array.from(new Set([...(prev.deletedIds || []), ...allIds])),
         lastModifiedAt: Date.now()
       };
@@ -747,6 +753,7 @@ export function useFlucState() {
           lancamentos: freshen(normalizedLancamentos),
           cofrinhos: freshen(parsed.cofrinhos),
           cofrinhoHistorico: freshen(parsed.cofrinhoHistorico || []),
+          mesesDefinidos: parsed.mesesDefinidos || [],
           deletedIds: parsed.deletedIds || [],
           theme: parsed.theme || 'clean',
           lastModifiedAt: now

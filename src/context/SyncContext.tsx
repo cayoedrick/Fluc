@@ -57,6 +57,7 @@ function mergeStates(local: FlucState, remote: FlucState): FlucState {
   const merged: any = {
     ...local,
     theme: (remote.lastModifiedAt || 0) > (local.lastModifiedAt || 0) ? remote.theme : local.theme,
+    mesesDefinidos: (remote.lastModifiedAt || 0) > (local.lastModifiedAt || 0) ? (remote.mesesDefinidos || []) : (local.mesesDefinidos || []),
     deletedIds: mergedDeletedIds,
     lastModifiedAt: Math.max(local.lastModifiedAt || 0, remote.lastModifiedAt || 0, Date.now())
   };

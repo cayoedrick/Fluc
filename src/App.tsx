@@ -114,6 +114,19 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       theme: state.theme === 'dark' ? 'clean' : 'dark'
     });
   };
+
+  const handleToggleDefinedMonth = (monthYear: string) => {
+    updateState((prev) => {
+      const current = prev.mesesDefinidos || [];
+      const exists = current.includes(monthYear);
+      return {
+        ...prev,
+        mesesDefinidos: exists
+          ? current.filter((m) => m !== monthYear)
+          : [...current, monthYear]
+      };
+    });
+  };
   // Add a standard transaction/entry (with support for recurring & installments)
   const handleAddLancamento = (newLanc: Omit<Lancamento, 'id'>) => {
     if (newLanc.tipo === 'despesa_provavel') {
@@ -904,6 +917,8 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
               activeTab={dashboardTab}
               onTabChange={setDashboardTab}
               totalProvaveis={getTotalProvaveisValue()}
+              mesesDefinidos={state.mesesDefinidos || []}
+              onToggleDefinedMonth={handleToggleDefinedMonth}
               onOpenAddModal={() => setIsAddModalOpen(true)}
               onOpenSyncModal={() => setIsSyncModalOpen(true)}
               getAccountBalance={getAccountBalance}

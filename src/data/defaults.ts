@@ -163,6 +163,7 @@ export const getDefaultState = () => {
     metas: [],
     metaContribuicoes: [],
     deletedIds: [],
+    mesesDefinidos: [],
     theme: 'clean' as const,
     lastModifiedAt: Date.now()
   };

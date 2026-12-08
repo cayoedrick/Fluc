@@ -47,6 +47,8 @@ interface DashboardViewProps {
   activeTab?: 'contas' | 'cartoes' | 'provaveis';
   onTabChange?: (tab: 'contas' | 'cartoes' | 'provaveis') => void;
   totalProvaveis?: number;
+  mesesDefinidos?: string[];
+  onToggleDefinedMonth?: (monthYear: string) => void;
   onOpenAddModal: () => void;
   onOpenSyncModal?: () => void;
   getAccountBalance: (id: string) => number;
@@ -91,6 +93,8 @@ export function DashboardView({
   activeTab: propActiveTab,
   onTabChange,
   totalProvaveis,
+  mesesDefinidos = [],
+  onToggleDefinedMonth,
   onOpenAddModal,
   onOpenSyncModal,
   getAccountBalance,
@@ -374,6 +378,7 @@ export function DashboardView({
   }, [lancamentos]);
 
   const provaveisSum = totalProvaveis ?? provavelLancamentos.reduce((sum, l) => sum + l.valor, 0);
+  const isCurrentMonthDefined = mesesDefinidos.includes(currentDate);
 
   const filteredProvaveis = React.useMemo(() => {
     const base = provavelLancamentos.filter((l) => {
@@ -734,7 +739,7 @@ export function DashboardView({
                     <p className={`text-sm font-bold ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
                       R$ {formatCurrency(forecastData.forecast)}
                     </p>
-                    {provaveisSum > 0 && (
+                    {!isCurrentMonthDefined && provaveisSum > 0 && (
                       <span className="text-xs font-extrabold text-[#6c00ff]">
                         (R$ {formatCurrency(forecastData.forecast - provaveisSum)})
                       </span>
@@ -973,18 +978,49 @@ export function DashboardView({
             {/* Background pattern */}
             <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--bg-secondary)]/10 rounded-full blur-2xl -mr-8 -mt-8" />
             
-            {/* Top row: Saldo Total */}
-            <div 
-              onClick={() => setActivePopup('saldo')}
-              className="cursor-pointer hover:bg-[var(--bg-tertiary)]/30 p-2 -m-2 rounded-[16px] transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-[var(--text-discreto)] uppercase tracking-widest">SALDO EM CONTAS</span>
-                <HelpCircle size={12} className="text-[var(--text-discreto)]" />
+            {/* Top row: Saldo Total + Definir Mês */}
+            <div className="flex items-start justify-between gap-3 relative z-10">
+              <div 
+                onClick={() => setActivePopup('saldo')}
+                className="cursor-pointer hover:bg-[var(--bg-tertiary)]/30 p-2 -m-2 rounded-[16px] transition-colors flex-1 min-w-0"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-[var(--text-discreto)] uppercase tracking-widest">SALDO EM CONTAS</span>
+                  <HelpCircle size={12} className="text-[var(--text-discreto)]" />
+                </div>
+                <h1 className="text-4xl font-extrabold text-[var(--text-general)] mt-1 tracking-tight">
+                  R$ {formatCurrency(getSaldoAtual(currentDate))}
+                </h1>
               </div>
-              <h1 className="text-4xl font-extrabold text-[var(--text-general)] mt-1 tracking-tight">
-                R$ {formatCurrency(getSaldoAtual(currentDate))}
-              </h1>
+
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-[12px] border transition-all cursor-pointer select-none shrink-0 ${
+                  isCurrentMonthDefined
+                    ? 'bg-[#6c00ff] border-[#6c00ff] text-white shadow-sm shadow-[#6c00ff]/25'
+                    : 'bg-[#6c00ff]/15 hover:bg-[#6c00ff]/25 border-[#6c00ff]/35 text-[#6c00ff]'
+                }`}
+                title="Quando marcado, os lançamentos Indefinidos não influenciam a previsão deste mês"
+              >
+                <input
+                  type="checkbox"
+                  checked={isCurrentMonthDefined}
+                  onChange={() => onToggleDefinedMonth?.(currentDate)}
+                  className="sr-only"
+                />
+                <span
+                  className={`w-4 h-4 rounded-[5px] flex items-center justify-center border-2 transition-colors ${
+                    isCurrentMonthDefined
+                      ? 'bg-white border-white text-[#6c00ff]'
+                      : 'border-[#6c00ff] bg-transparent'
+                  }`}
+                >
+                  {isCurrentMonthDefined && <Check size={11} className="stroke-[3]" />}
+                </span>
+                <span className="text-xs font-bold whitespace-nowrap">
+                  Definir Mês
+                </span>
+              </label>
             </div>
 
             {/* Bottom row: Previsão de Saldo & Reservado */}
@@ -1002,7 +1038,7 @@ export function DashboardView({
                   <p className={`text-sm font-bold ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
                     R$ {formatCurrency(forecastData.forecast)}
                   </p>
-                  {provaveisSum > 0 && (
+                  {!isCurrentMonthDefined && provaveisSum > 0 && (
                     <span
                       className="text-xs font-extrabold text-[#6c00ff]"
                       title="Previsão considerando Despesas Indefinidas"
@@ -1571,7 +1607,7 @@ export function DashboardView({
                 <span>PREVISÃO FINAL</span>
                 <span className={forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}>R$ {formatCurrency(forecastData.forecast)}</span>
               </div>
-              {provaveisSum > 0 && (
+              {!isCurrentMonthDefined && provaveisSum > 0 && (
                 <>
                   <div className="flex justify-between p-2.5 bg-[#6c00ff]/10 rounded-[12px] mt-1">
                     <span className="text-[#6c00ff] font-bold">DESPESAS INDEFINIDAS</span>
