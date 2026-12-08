@@ -240,6 +240,9 @@ export function ExtratoView({
 
   // Filter calculations & stats
   const filteredLancamentos = lancamentos.filter((l) => {
+    // Despesas prováveis aparecem apenas na aba Prováveis da Dashboard
+    if (l.tipo === 'despesa_provavel') return false;
+
     // Hide parent shared reimbursement receitas from main list (only show participant reimbursement entries)
     if (l.tipo === 'receita' && l.isShared && !l.id.startsWith('reimb-')) return false;
 
@@ -933,7 +936,7 @@ export function ExtratoView({
               const isPaid = l.recebidoPagoEfetivado;
 
               let textClass = 'text-[var(--text-general)]';
-              if (isReimb) textClass = 'text-indigo-500';
+              if (isReimb) textClass = 'text-[#ff006c]';
               else if (isAjuste) textClass = 'text-[#ed793a]';
               else if (isRec) textClass = 'text-[#00cc52]';
               else if (isRetiradaCof) textClass = 'text-[#1c7ae4]';
@@ -961,7 +964,7 @@ export function ExtratoView({
                 >
                   <div className="flex items-center gap-3">
                     <div className={`p-3 rounded-[14px] ${
-                      isReimb ? 'bg-indigo-500/20 text-indigo-500' :
+                      isReimb ? 'bg-[#ff006c]/20 text-[#ff006c]' :
                       isAjuste ? 'bg-[#ed793a]/20 text-[#ed793a]' :
                       isRec ? 'bg-[#00cc52]/20 text-[#00cc52]' :
                       isCof ? 'bg-[#1c7ae4]/20 text-[#1c7ae4]' :
@@ -1083,7 +1086,7 @@ export function ExtratoView({
                       {(l.isShared || l.isReimbursement) && (
                         <button
                           onClick={() => handleShowDetails(l)}
-                          className="p-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-500 rounded-[8px] border border-indigo-500/20 transition-colors cursor-pointer"
+                          className="p-1.5 bg-[#ff006c]/10 hover:bg-[#ff006c]/20 text-[#ff006c] rounded-[8px] border border-[#ff006c]/20 transition-colors cursor-pointer"
                           title="Detalhes do compartilhamento"
                         >
                           <Info size={12} />

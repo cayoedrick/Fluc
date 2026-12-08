@@ -619,7 +619,7 @@ function SharedLancamentoDetailsModalContent({
       // 1. Header
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(16);
-      pdf.setTextColor(79, 70, 229); // Indigo-600
+      pdf.setTextColor(255, 0, 108); // #ff006c
       pdf.text('Extrato Detalhado', margin, y);
 
       pdf.setFont('helvetica', 'bold');
@@ -643,7 +643,7 @@ function SharedLancamentoDetailsModalContent({
         y += 12;
       }
       // Header border line
-      pdf.setDrawColor(79, 70, 229);
+      pdf.setDrawColor(255, 0, 108);
       pdf.setLineWidth(2);
       pdf.line(margin, y, rightX, y);
 
@@ -723,7 +723,7 @@ function SharedLancamentoDetailsModalContent({
 
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(11);
-      pdf.setTextColor(79, 70, 229);
+      pdf.setTextColor(255, 0, 108);
       pdf.text(formatCurrency(exportTotalVal), colValorX, y + 17, { align: 'right' });
 
       y += 26;
@@ -909,14 +909,14 @@ function SharedLancamentoDetailsModalContent({
           <title>Extrato Compartilhado${exportParticipantName ? ` - ${exportParticipantName}` : ''}</title>
           <style>
             body { font-family: Arial, sans-serif; margin: 30px; color: #0f172a; line-height: 1.5; }
-            .header { border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 20px; }
-            .header h1 { color: #4f46e5; margin: 0; font-size: 20px; font-weight: bold; }
+            .header { border-bottom: 2px solid #ff006c; padding-bottom: 12px; margin-bottom: 20px; }
+            .header h1 { color: #ff006c; margin: 0; font-size: 20px; font-weight: bold; }
             .header p { color: #64748b; margin: 4px 0 0 0; font-size: 12px; }
-            .header .participant { color: #4f46e5; font-size: 13px; font-weight: bold; margin: 4px 0; }
+            .header .participant { color: #ff006c; font-size: 13px; font-weight: bold; margin: 4px 0; }
             .card { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
             table { width: 100%; border-collapse: collapse; margin-top: 10px; }
             th { background-color: #f1f5f9; color: #475569; padding: 10px; text-align: left; font-size: 11px; font-weight: bold; text-transform: uppercase; border: 1px solid #cbd5e1; }
-            .total-row { background-color: #eef2ff; font-weight: bold; font-size: 14px; }
+            .total-row { background-color: #fff0f6; font-weight: bold; font-size: 14px; }
             .total-row td { padding: 12px; border: 1px solid #cbd5e1; }
           </style>
         </head>
@@ -942,7 +942,7 @@ function SharedLancamentoDetailsModalContent({
             <tfoot>
               <tr class="total-row">
                 <td colspan="2" style="color: #334155;">VALOR TOTAL</td>
-                <td style="text-align: right; color: #4f46e5;">${formatCurrency(exportTotalVal)}</td>
+                <td style="text-align: right; color: #ff006c;">${formatCurrency(exportTotalVal)}</td>
               </tr>
             </tfoot>
           </table>
@@ -970,10 +970,10 @@ function SharedLancamentoDetailsModalContent({
     const isCompact = isLinked;
 
     return (
-      <div key={`${keyPrefix}-${item.id}`} className={`bg-[var(--bg-app)] ${isSelected && !isGeneratedReimbursement ? 'p-5 rounded-3xl border border-indigo-500 shadow-sm shadow-indigo-500/10 space-y-4' : 'p-4 rounded-2xl border border-[var(--bg-tertiary)] space-y-3'}`}>
+      <div key={`${keyPrefix}-${item.id}`} className={`bg-[var(--bg-app)] ${isSelected && !isGeneratedReimbursement ? 'p-5 rounded-3xl border border-[#ff006c] shadow-sm shadow-[#ff006c]/10 space-y-4' : 'p-4 rounded-2xl border border-[var(--bg-tertiary)] space-y-3'}`}>
         <div className={`flex items-center justify-between border-b border-[var(--bg-tertiary)] ${isCompact ? 'pb-2' : 'pb-3'}`}>
           <div className="flex items-center gap-2">
-            <span className={`text-[10px] font-black uppercase tracking-widest ${isSelected && !isGeneratedReimbursement ? 'text-indigo-500' : 'text-[var(--text-discreto)]'}`}>
+            <span className={`text-[10px] font-black uppercase tracking-widest ${isSelected && !isGeneratedReimbursement ? 'text-[#ff006c]' : 'text-[var(--text-discreto)]'}`}>
               {isLinked ? (item.tipo === 'receita' ? 'Receita Vinculada' : 'Despesa Vinculada') : 'Lançamento Selecionado'}
             </span>
             {lancamento.isReimbursement && isSelected && !isGeneratedReimbursement && (
@@ -1024,7 +1024,7 @@ function SharedLancamentoDetailsModalContent({
         {item.participantes && item.participantes.length > 0 && (
           <div className={`pt-3 border-t border-[var(--bg-tertiary)] ${isCompact ? 'space-y-2' : 'space-y-3'}`}>
             <div className="flex items-center gap-2 mb-1">
-              <Users size={12} className="text-indigo-500" />
+              <Users size={12} className="text-[#ff006c]" />
               <span className="text-[9px] font-bold text-[var(--text-discreto)] uppercase tracking-wider">
                 Divisão
               </span>
@@ -1042,21 +1042,21 @@ function SharedLancamentoDetailsModalContent({
                     key={`part-${p.nome}-${idx}`} 
                     className={`flex items-center justify-between p-2 rounded-xl border transition-all ${
                       isThisReimbursementParticipant 
-                        ? 'bg-indigo-500/10 border-indigo-500/30' 
+                        ? 'bg-[#ff006c]/10 border-[#ff006c]/30' 
                         : 'bg-[var(--bg-primary)] border-[var(--bg-tertiary)]'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <div className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                        isThisReimbursementParticipant ? 'bg-indigo-500 text-white shadow-xs' : 'bg-[var(--bg-app)] border border-[var(--bg-tertiary)] text-indigo-500'
+                        isThisReimbursementParticipant ? 'bg-[#ff006c] text-white shadow-xs' : 'bg-[var(--bg-app)] border border-[var(--bg-tertiary)] text-[#ff006c]'
                       }`}>
                         <User size={10} />
                       </div>
                       <div>
-                        <span className={`text-[10px] font-bold block leading-none ${isThisReimbursementParticipant ? 'text-indigo-500' : 'text-[var(--text-general)]'}`}>
+                        <span className={`text-[10px] font-bold block leading-none ${isThisReimbursementParticipant ? 'text-[#ff006c]' : 'text-[var(--text-general)]'}`}>
                           {p.nome}
                           {isThisReimbursementParticipant && (
-                            <span className="ml-1 text-[8px] uppercase tracking-tighter bg-indigo-500 text-white px-1 py-[1px] rounded-sm">
+                            <span className="ml-1 text-[8px] uppercase tracking-tighter bg-[#ff006c] text-white px-1 py-[1px] rounded-sm">
                               Atual
                             </span>
                           )}
@@ -1066,7 +1066,7 @@ function SharedLancamentoDetailsModalContent({
                         </span>
                       </div>
                     </div>
-                    <span className="text-[10px] font-black text-indigo-500">
+                    <span className="text-[10px] font-black text-[#ff006c]">
                       {formatCurrency(shareValue)}
                     </span>
                   </div>
@@ -1074,11 +1074,11 @@ function SharedLancamentoDetailsModalContent({
               })}
             </div>
 
-            <div className={`p-2.5 bg-indigo-500/5 rounded-xl border border-indigo-500/10 flex justify-between items-center text-[10px] mt-2`}>
-              <span className="font-semibold text-indigo-500">
+            <div className={`p-2.5 bg-[#ff006c]/5 rounded-xl border border-[#ff006c]/10 flex justify-between items-center text-[10px] mt-2`}>
+              <span className="font-semibold text-[#ff006c]">
                 {isGeneratedReimbursement ? 'A Receber' : 'Sua parte'}
               </span>
-              <span className="font-black text-indigo-500">
+              <span className="font-black text-[#ff006c]">
                 {isGeneratedReimbursement
                   ? formatCurrency(calculateShareValue(item.valor, item.participantes?.find(p => p.nome === combinedParticipantName) || { valor: 0, isPorcentagem: false }))
                   : formatCurrency(itemYourShare)}
@@ -1114,16 +1114,16 @@ function SharedLancamentoDetailsModalContent({
             className="relative w-full max-w-lg bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[32px] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
           >
             {/* Header */}
-            <div className="p-6 border-b border-[var(--bg-tertiary)] flex items-center justify-between bg-indigo-500/5 shrink-0">
+            <div className="p-6 border-b border-[var(--bg-tertiary)] flex items-center justify-between bg-[#ff006c]/5 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-indigo-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+                <div className="w-10 h-10 bg-[#ff006c] rounded-2xl flex items-center justify-center text-white shadow-lg shadow-[#ff006c]/20">
                   <Share2 size={20} />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[var(--text-general)]">
                     Detalhes do Compartilhamento
                   </h3>
-                  <p className="text-[10px] font-bold text-indigo-500 uppercase tracking-wider">
+                  <p className="text-[10px] font-bold text-[#ff006c] uppercase tracking-wider">
                     {groupedLancamentos.length > 1 ? 'Lançamento Agrupado' : targetLanc.tipo === 'receita' ? 'Reembolso Compartilhado' : 'Despesa Dividida'}
                   </p>
                 </div>
@@ -1157,10 +1157,10 @@ function SharedLancamentoDetailsModalContent({
 
                 {/* Grouped entries section totals */}
                 {groupedLancamentos.length > 1 && lancamento.isReimbursement && (
-                  <div className="p-5 bg-indigo-500/10 border border-indigo-500/30 rounded-3xl space-y-4">
-                    <div className="flex items-center gap-2 border-b border-indigo-500/20 pb-3">
-                      <Users size={16} className="text-indigo-600 dark:text-indigo-400" />
-                      <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest">
+                  <div className="p-5 bg-[#ff006c]/10 border border-[#ff006c]/30 rounded-3xl space-y-4">
+                    <div className="flex items-center gap-2 border-b border-[#ff006c]/20 pb-3">
+                      <Users size={16} className="text-[#ff006c]" />
+                      <span className="text-[10px] font-bold text-[#ff006c] uppercase tracking-widest">
                         {isGeneratedReimbursement ? `Total a Receber de ${combinedParticipantName}` : 'Totais Consolidados do Grupo'}
                       </span>
                     </div>
@@ -1168,32 +1168,32 @@ function SharedLancamentoDetailsModalContent({
                     <div className="space-y-3 text-sm">
                       {!isGeneratedReimbursement && (
                         <div className="flex justify-between items-center">
-                          <span className="text-indigo-700 dark:text-indigo-300 font-medium">Valor Total do Grupo:</span>
-                          <span className="font-black text-indigo-700 dark:text-indigo-300">
+                          <span className="text-[#ff006c] font-medium">Valor Total do Grupo:</span>
+                          <span className="font-black text-[#ff006c]">
                             {formatCurrency(totalGroupValue)}
                           </span>
                         </div>
                       )}
 
-                      <div className="space-y-2 py-2 border-y border-dashed border-indigo-500/20">
-                        <span className="text-[9px] font-bold text-indigo-500 uppercase tracking-wider block">
+                      <div className="space-y-2 py-2 border-y border-dashed border-[#ff006c]/20">
+                        <span className="text-[9px] font-bold text-[#ff006c] uppercase tracking-wider block">
                           {isGeneratedReimbursement ? 'Total das Despesas:' : 'Total por Participante:'}
                         </span>
                         {Object.values(consolidatedParticipants)
                           .filter(cp => !isGeneratedReimbursement || cp.nome === combinedParticipantName)
                           .map((cp, idx) => (
                           <div key={`cp-${cp.nome}-${idx}`} className="flex justify-between items-center">
-                            <span className="text-indigo-700 dark:text-indigo-300 font-medium text-xs">{cp.nome}:</span>
-                            <span className="font-bold text-indigo-600 dark:text-indigo-400 text-xs">
+                            <span className="text-[#ff006c] font-medium text-xs">{cp.nome}:</span>
+                            <span className="font-bold text-[#ff006c] text-xs">
                               {formatCurrency(cp.totalValue)}
                             </span>
                           </div>
                         ))}
                       </div>
 
-                      <div className="flex justify-between items-center pt-1 font-black text-indigo-700 dark:text-indigo-300">
+                      <div className="flex justify-between items-center pt-1 font-black text-[#ff006c]">
                         <span>{isGeneratedReimbursement ? 'Total a Receber:' : 'Seu Total no Grupo:'}</span>
-                        <span className="bg-indigo-500 text-white px-3 py-1.5 rounded-xl shadow-xs font-bold">
+                        <span className="bg-[#ff006c] text-white px-3 py-1.5 rounded-xl shadow-xs font-bold">
                           {isGeneratedReimbursement ? formatCurrency(consolidatedParticipants[combinedParticipantName]?.totalValue || 0) : formatCurrency(totalYourShare)}
                         </span>
                       </div>
@@ -1285,7 +1285,7 @@ function SharedLancamentoDetailsModalContent({
                       type="button"
                       onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
                       disabled={isExporting}
-                      className="w-full py-3.5 px-4 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-500 font-bold text-xs rounded-2xl transition-all flex items-center justify-between border border-indigo-500/20 cursor-pointer disabled:opacity-50"
+                      className="w-full py-3.5 px-4 bg-[#ff006c]/10 hover:bg-[#ff006c]/20 text-[#ff006c] font-bold text-xs rounded-2xl transition-all flex items-center justify-between border border-[#ff006c]/20 cursor-pointer disabled:opacity-50"
                     >
                       <div className="flex items-center gap-2">
                         <Download size={16} />
@@ -1301,7 +1301,7 @@ function SharedLancamentoDetailsModalContent({
                         <button
                           type="button"
                           onClick={handleExportPDF}
-                          className="w-full p-2.5 flex items-center gap-3 rounded-xl hover:bg-indigo-500/10 text-left transition-colors cursor-pointer group"
+                          className="w-full p-2.5 flex items-center gap-3 rounded-xl hover:bg-[#ff006c]/10 text-left transition-colors cursor-pointer group"
                         >
                           <div className="p-2 rounded-lg bg-red-500/10 text-red-500 group-hover:bg-red-500 group-hover:text-white transition-colors">
                             <FileText size={16} />
@@ -1315,7 +1315,7 @@ function SharedLancamentoDetailsModalContent({
                         <button
                           type="button"
                           onClick={handleExportPNG}
-                          className="w-full p-2.5 flex items-center gap-3 rounded-xl hover:bg-indigo-500/10 text-left transition-colors cursor-pointer group"
+                          className="w-full p-2.5 flex items-center gap-3 rounded-xl hover:bg-[#ff006c]/10 text-left transition-colors cursor-pointer group"
                         >
                           <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors">
                             <Image size={16} />
@@ -1329,9 +1329,9 @@ function SharedLancamentoDetailsModalContent({
                         <button
                           type="button"
                           onClick={handleExportDOC}
-                          className="w-full p-2.5 flex items-center gap-3 rounded-xl hover:bg-indigo-500/10 text-left transition-colors cursor-pointer group"
+                          className="w-full p-2.5 flex items-center gap-3 rounded-xl hover:bg-[#ff006c]/10 text-left transition-colors cursor-pointer group"
                         >
-                          <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
+                          <div className="p-2 rounded-lg bg-[#ff006c]/10 text-[#ff006c] group-hover:bg-[#ff006c] group-hover:text-white transition-colors">
                             <FileCode size={16} />
                           </div>
                           <div>
@@ -1386,7 +1386,7 @@ function SharedLancamentoDetailsModalContent({
                 <p className="text-xs text-[var(--text-discreto)]">
                   "{itemToDelete.descricao}"
                   {targetParticipantObj ? (
-                    <span className="block text-[11px] text-indigo-500 font-semibold mt-0.5">
+                    <span className="block text-[11px] text-[#ff006c] font-semibold mt-0.5">
                       Cota de {targetParticipantName}: {formatCurrency(activeQuotaVal)} (Total do item: {formatCurrency(itemToDelete.valor)})
                     </span>
                   ) : (
@@ -1400,7 +1400,7 @@ function SharedLancamentoDetailsModalContent({
               <div className="space-y-3">
                 <p className="text-xs font-semibold text-[var(--text-general)]">
                   O que você deseja fazer com {targetParticipantObj ? `a cota de ${targetParticipantName} (` : 'o valor de '}
-                  <span className="font-bold text-indigo-500">{formatCurrency(activeQuotaVal)}</span>
+                  <span className="font-bold text-[#ff006c]">{formatCurrency(activeQuotaVal)}</span>
                   {targetParticipantObj ? ')' : ''} ao excluí-la?
                 </p>
 
@@ -1409,9 +1409,9 @@ function SharedLancamentoDetailsModalContent({
                   <button
                     type="button"
                     onClick={handleConfirmDistribute}
-                    className="w-full text-left p-3.5 rounded-2xl bg-[var(--bg-app)] hover:bg-indigo-500/10 border border-[var(--bg-tertiary)] hover:border-indigo-500/30 transition-all cursor-pointer flex items-start gap-3 group"
+                    className="w-full text-left p-3.5 rounded-2xl bg-[var(--bg-app)] hover:bg-[#ff006c]/10 border border-[var(--bg-tertiary)] hover:border-[#ff006c]/30 transition-all cursor-pointer flex items-start gap-3 group"
                   >
-                    <div className="p-2 bg-indigo-500/10 rounded-xl text-indigo-500 shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="p-2 bg-[#ff006c]/10 rounded-xl text-[#ff006c] shrink-0 group-hover:scale-105 transition-transform">
                       <Users size={18} />
                     </div>
                     <div>
@@ -1480,7 +1480,7 @@ function SharedLancamentoDetailsModalContent({
             ) : (
               <div className="space-y-4">
                 <p className="text-xs font-semibold text-[var(--text-general)]">
-                  Digite o nome do novo participante que assumirá o valor de <span className="font-bold text-indigo-500">{formatCurrency(activeQuotaVal)}</span>:
+                  Digite o nome do novo participante que assumirá o valor de <span className="font-bold text-[#ff006c]">{formatCurrency(activeQuotaVal)}</span>:
                 </p>
 
                 <div className="space-y-2">
@@ -1493,7 +1493,7 @@ function SharedLancamentoDetailsModalContent({
                     onChange={(e) => setNewParticipantName(e.target.value)}
                     placeholder="Ex: João Silva"
                     autoFocus
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-app)] border border-[var(--bg-tertiary)] text-xs text-[var(--text-general)] focus:outline-hidden focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-app)] border border-[var(--bg-tertiary)] text-xs text-[var(--text-general)] focus:outline-hidden focus:border-[#ff006c]"
                   />
                 </div>
 
@@ -1529,14 +1529,14 @@ function SharedLancamentoDetailsModalContent({
         style={{ color: '#0f172a', backgroundColor: '#ffffff' }}
       >
         {/* Header */}
-        <div className="border-b-2 border-indigo-600 pb-4 flex justify-between items-end">
+        <div className="border-b-2 border-[#ff006c] pb-4 flex justify-between items-end">
           <div>
-            <h1 className="text-xl font-black text-indigo-600 tracking-tight">
+            <h1 className="text-xl font-black text-[#ff006c] tracking-tight">
               Extrato Detalhado
             </h1>
             {exportParticipantName && (
               <p className="text-xs font-bold text-slate-500 mt-0.5">
-                Participante: <span className="text-indigo-600 font-extrabold">{exportParticipantName}</span>
+                Participante: <span className="text-[#ff006c] font-extrabold">{exportParticipantName}</span>
               </p>
             )}
           </div>
@@ -1569,7 +1569,7 @@ function SharedLancamentoDetailsModalContent({
             <tfoot>
               <tr className="border-t-2 border-slate-800 text-sm font-extrabold bg-slate-50">
                 <td colSpan={2} className="py-3 px-3 text-slate-800 uppercase tracking-wider">Valor Total</td>
-                <td className="py-3 px-3 text-right text-indigo-600 text-base font-black">{formatCurrency(exportTotalVal)}</td>
+                <td className="py-3 px-3 text-right text-[#ff006c] text-base font-black">{formatCurrency(exportTotalVal)}</td>
               </tr>
             </tfoot>
           </table>

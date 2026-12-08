@@ -36,6 +36,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
     getCardAvailableLimit,
     getTotalInvoicesValue,
     getTotalReservedValue,
+    getTotalProvaveisValue,
     getPeriodStats,
     getForecastData,
     getSaldoMesAnterior,
@@ -53,12 +54,15 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
 
   const [currentView, setCurrentView] = useState<ViewType>('dashboard');
+  const [dashboardTab, setDashboardTab] = useState<'contas' | 'cartoes' | 'provaveis'>('contas');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(() => {
     const hasSeen = localStorage.getItem('fluc_tutorial_shown_or_skipped');
     return !hasSeen;
   });
+
+  const isProvaveisMode = currentView === 'dashboard' && dashboardTab === 'provaveis';
 
   interface ToastItem {
     id: string;
@@ -112,6 +116,25 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
   };
   // Add a standard transaction/entry (with support for recurring & installments)
   const handleAddLancamento = (newLanc: Omit<Lancamento, 'id'>) => {
+    if (newLanc.tipo === 'despesa_provavel') {
+      const mainId = `lanc-${Date.now()}`;
+      const provavelLanc: Lancamento = {
+        ...newLanc,
+        id: mainId,
+        data: '',
+        recebidoPagoEfetivado: false,
+        fixoRecorrente: false,
+        parcelado: false,
+        valorOriginal: newLanc.valorOriginal !== undefined ? newLanc.valorOriginal : newLanc.valor
+      };
+
+      updateState((prev) => ({
+        ...prev,
+        lancamentos: [provavelLanc, ...prev.lancamentos]
+      }));
+      return;
+    }
+
     // Se for despesa de cartão (despesa_cartao), calcula a data de cobrança com base na data da compra e no dia de fechamento do cartão.
     // "se o lançamento for feito do primeiro dia após o fechamento até o dia do fechamento de cartão, devem ser lançado no mesmo mês."
     // Exemplo: se o fechamento do cartão for dia 5, todo lançamento no periodo do dia 6/1 ao dia 5/2 será lançado na fatura do mês de fevereiro.
@@ -224,6 +247,78 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
         lancamentos: [lanc, ...prev.lancamentos]
       }));
     }
+  };
+
+  // Finalize a probable expense into a real conta or cartao expense in the selected month
+  const handleFinalizeProvavelLancamento = (
+    id: string,
+    params: {
+      valor: number;
+      targetType: 'conta' | 'cartao';
+      contaId?: string;
+      cartaoId?: string;
+      monthYear: string;
+    }
+  ) => {
+    const target = state.lancamentos.find(l => l.id === id && l.tipo === 'despesa_provavel');
+    if (!target) return;
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const today = new Date();
+    const todayMonthYear = `${today.getFullYear()}-${pad(today.getMonth() + 1)}`;
+    const [year, month] = params.monthYear.split('-').map(Number);
+    const maxDayInMonth = new Date(year, month, 0).getDate();
+    const effectiveDay = Math.min(today.getDate(), maxDayInMonth);
+    const effectiveDate = params.monthYear === todayMonthYear
+      ? `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+      : `${params.monthYear}-${pad(effectiveDay)}`;
+
+    const finalTipo: 'despesa' | 'despesa_cartao' = params.targetType === 'cartao' ? 'despesa_cartao' : 'despesa';
+    const nowTs = Date.now();
+
+    const finalizedEntry: Lancamento = {
+      id: `lanc-${nowTs}`,
+      tipo: finalTipo,
+      valor: params.valor,
+      recebidoPagoEfetivado: true,
+      data: effectiveDate,
+      descricao: target.descricao,
+      categoriaId: target.categoriaId,
+      fixoRecorrente: false,
+      parcelado: false,
+      isShared: target.isShared,
+      participantes: target.participantes,
+      ...(finalTipo === 'despesa'
+        ? { contaId: params.contaId }
+        : { cartaoId: params.cartaoId, dataCompra: effectiveDate })
+    };
+
+    const nextEntries: Lancamento[] = [finalizedEntry];
+
+    if (target.fixar) {
+      const originalValor = target.valorOriginal !== undefined ? target.valorOriginal : target.valor;
+      const repeatedProvavel: Lancamento = {
+        id: `lanc-prov-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
+        tipo: 'despesa_provavel',
+        valor: originalValor,
+        valorOriginal: originalValor,
+        recebidoPagoEfetivado: false,
+        data: '',
+        descricao: target.descricao,
+        categoriaId: target.categoriaId,
+        contaId: target.contaId,
+        cartaoId: target.cartaoId,
+        fixar: true,
+        isShared: target.isShared,
+        participantes: target.participantes
+      };
+      nextEntries.push(repeatedProvavel);
+    }
+
+    updateState((prev) => ({
+      ...prev,
+      lancamentos: [...nextEntries, ...prev.lancamentos.filter(l => l.id !== id)]
+    }));
   };
 
   // Delete a transaction (option: 'este' | 'futuros' | 'todos')
@@ -806,6 +901,9 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
               categorias={state.categorias}
               lancamentos={state.lancamentos}
               cofrinhos={state.cofrinhos}
+              activeTab={dashboardTab}
+              onTabChange={setDashboardTab}
+              totalProvaveis={getTotalProvaveisValue()}
               onOpenAddModal={() => setIsAddModalOpen(true)}
               onOpenSyncModal={() => setIsSyncModalOpen(true)}
               getAccountBalance={getAccountBalance}
@@ -822,6 +920,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
               onOpenMenu={() => setIsSidebarOpen(true)}
               onEditLancamento={handleEditLancamento}
               onDeleteLancamento={handleDeleteLancamento}
+              onFinalizeProvavel={handleFinalizeProvavelLancamento}
             />
           )}
 
@@ -922,8 +1021,11 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
           {/* Floating center action button circular */}
           <button 
             onClick={() => setIsAddModalOpen(true)}
-            className="w-12 h-12 -mt-6 bg-[var(--bg-secondary)] text-white rounded-full flex items-center justify-center border-4 border-[var(--bg-app)] cursor-pointer"
+            className={`w-12 h-12 -mt-6 text-white rounded-full flex items-center justify-center border-4 border-[var(--bg-app)] cursor-pointer transition-colors ${
+              isProvaveisMode ? 'bg-[#6c00ff]' : 'bg-[var(--bg-secondary)]'
+            }`}
             id="mobile-bottom-fab"
+            title={isProvaveisMode ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
           >
             <Plus size={20} className="stroke-[3]" />
           </button>
@@ -948,6 +1050,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
         categorias={state.categorias}
         onAddLancamento={handleAddLancamento}
         isTutorialActive={isTutorialOpen}
+        onlyProvavel={isProvaveisMode}
       />
 
       <InteractiveTutorial

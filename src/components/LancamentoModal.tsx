@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Conta, Cartao, Categoria, Lancamento, ParticipanteDespesa } from '../types';
-import { Plus, X, Calendar, Check, ArrowRight, Wallet, CreditCard, Info, Share2, Users, Percent, Trash2 } from 'lucide-react';
+import { Plus, X, Calendar, Check, ArrowRight, Wallet, CreditCard, Info, Share2, Users, Percent, Trash2, Pin } from 'lucide-react';
 import { FloatingInfoModal } from './FloatingInfoModal';
 
 import { formatCurrency, parseCurrencyInput, formatCurrencyInput } from '../utils/currency';
@@ -13,9 +13,10 @@ interface LancamentoModalProps {
   categorias: Categoria[];
   onAddLancamento: (l: Omit<Lancamento, 'id'>) => void;
   isTutorialActive?: boolean;
+  onlyProvavel?: boolean;
 }
 
-type LancamentoType = 'receita' | 'despesa' | 'despesa_cartao' | 'transferencia';
+type LancamentoType = 'receita' | 'despesa' | 'despesa_cartao' | 'transferencia' | 'despesa_provavel';
 
 export function LancamentoModal({
   isOpen,
@@ -24,9 +25,10 @@ export function LancamentoModal({
   cartoes,
   categorias,
   onAddLancamento,
-  isTutorialActive = false
+  isTutorialActive = false,
+  onlyProvavel = false
 }: LancamentoModalProps) {
-  const [tipo, setTipo] = useState<LancamentoType>('receita');
+  const [tipo, setTipo] = useState<LancamentoType>(onlyProvavel ? 'despesa_provavel' : 'receita');
   const [valor, setValor] = useState<string>('');
   
   // Fields
@@ -39,15 +41,17 @@ export function LancamentoModal({
   const [contaId, setContaId] = useState<string>('');
   const [paraContaId, setParaContaId] = useState<string>('');
   const [cartaoId, setCartaoId] = useState<string>('');
+  const [provavelDestino, setProvavelDestino] = useState<'conta' | 'cartao'>('conta');
   
   // Shared Expense
   const [isShared, setIsShared] = useState<boolean>(false);
   const [showSharedInfo, setShowSharedInfo] = useState<boolean>(false);
   const [participantes, setParticipantes] = useState<ParticipanteDespesa[]>([]);
   
-  // Recurrence / Installments
+  // Recurrence / Installments / Fixar
   const [fixoRecorrente, setFixoRecorrente] = useState<boolean>(false);
   const [parcelado, setParcelado] = useState<boolean>(false);
+  const [fixar, setFixar] = useState<boolean>(false);
   const [numParcelas, setNumParcelas] = useState<number | string>('');
   const [valorEhPorParcela, setValorEhPorParcela] = useState<boolean>(false);
   const [showValorParcelaInfo, setShowValorParcelaInfo] = useState<boolean>(false);
@@ -63,6 +67,7 @@ export function LancamentoModal({
     setEstorno(false);
     setFixoRecorrente(false);
     setParcelado(false);
+    setFixar(false);
 
     // Auto select first category
     if (categorias.length > 0 && !categoriaId) {
@@ -87,6 +92,30 @@ export function LancamentoModal({
       setParticipantes([]);
     }
   };
+
+  // Sync modal mode when opening or switching onlyProvavel
+  React.useEffect(() => {
+    if (isOpen) {
+      if (onlyProvavel) {
+        setTipo('despesa_provavel');
+        setRecebidoPagoEfetivado(false);
+        setEstorno(false);
+        setFixoRecorrente(false);
+        setParcelado(false);
+        setFixar(false);
+        setProvavelDestino(contas.length > 0 ? 'conta' : cartoes.length > 0 ? 'cartao' : 'conta');
+        const expenseCats = categorias.filter(c => c.tipo === 'despesa');
+        if (expenseCats.length > 0) {
+          setCategoriaId(expenseCats[0].id);
+        } else if (categorias.length > 0) {
+          setCategoriaId(categorias[0].id);
+        }
+      } else if (tipo === 'despesa_provavel') {
+        setTipo('receita');
+        setRecebidoPagoEfetivado(true);
+      }
+    }
+  }, [isOpen, onlyProvavel]);
 
   // Set default accounts & categories on opening
   React.useEffect(() => {
@@ -144,6 +173,17 @@ export function LancamentoModal({
       return;
     }
 
+    if (tipo === 'despesa_provavel') {
+      if (provavelDestino === 'conta' && !contaId && contas.length > 0) {
+        window.showToast?.('Por favor, selecione uma conta.', 'erro');
+        return;
+      }
+      if (provavelDestino === 'cartao' && !cartaoId && cartoes.length > 0) {
+        window.showToast?.('Por favor, selecione um cartão.', 'erro');
+        return;
+      }
+    }
+
     let finalParticipantes = participantes;
     if (isShared) {
       if (participantes.length === 0) {
@@ -178,8 +218,8 @@ export function LancamentoModal({
     const payload: Omit<Lancamento, 'id'> = {
       tipo,
       valor: parsedValor,
-      recebidoPagoEfetivado,
-      data: getFinalDate(),
+      recebidoPagoEfetivado: tipo === 'despesa_provavel' ? false : recebidoPagoEfetivado,
+      data: tipo === 'despesa_provavel' ? '' : getFinalDate(),
       descricao: descricao.trim(),
       isShared,
       participantes: isShared ? finalParticipantes : undefined
@@ -213,6 +253,15 @@ export function LancamentoModal({
         payload.numParcelas = p;
         payload.isValorParcela = valorEhPorParcela;
       }
+    } else if (tipo === 'despesa_provavel') {
+      payload.categoriaId = categoriaId;
+      if (provavelDestino === 'cartao' && cartaoId) {
+        payload.cartaoId = cartaoId;
+      } else if (contaId) {
+        payload.contaId = contaId;
+      }
+      payload.fixar = fixar;
+      payload.valorOriginal = parsedValor;
     } else if (tipo === 'despesa_cartao') {
       payload.cartaoId = cartaoId;
       payload.categoriaId = categoriaId;
@@ -246,6 +295,7 @@ export function LancamentoModal({
     setDescricao('');
     setIsShared(false);
     setParticipantes([]);
+    setFixar(false);
     onClose();
   };
 
@@ -273,28 +323,34 @@ export function LancamentoModal({
         
         {/* Header Tabs */}
         <div id="modal-type-tabs" className="flex bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-1.5 text-sm font-medium gap-1.5">
-          {(['receita', 'despesa', 'despesa_cartao', 'transferencia'] as LancamentoType[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => handleTipoChange(t)}
-              className={`flex-1 py-2.5 px-1 text-center rounded-[12px] transition-all duration-200 border text-xs sm:text-sm ${
-                tipo === t
-                  ? t === 'receita'
-                    ? 'bg-[#00cc52] text-white font-bold border-[#00cc52] shadow-sm'
-                    : t === 'despesa'
-                    ? 'bg-[#d03c4d] text-white font-bold border-[#d03c4d] shadow-sm'
-                    : t === 'despesa_cartao'
-                    ? 'bg-[#ed793a] text-white font-bold border-[#ed793a] shadow-sm'
-                    : 'bg-[#1c7ae4] text-white font-bold border-[#1c7ae4] shadow-sm'
-                  : 'text-[var(--text-discreto)] hover:text-[var(--text-general)] hover:bg-[var(--bg-primary)]/40 border-transparent bg-transparent'
-              }`}
-            >
-              {t === 'receita' && 'Receita'}
-              {t === 'despesa' && 'Despesa'}
-              {t === 'despesa_cartao' && 'Cartão'}
-              {t === 'transferencia' && 'Transf.'}
-            </button>
-          ))}
+          {onlyProvavel ? (
+            <div className="flex-1 py-2.5 px-3 text-center rounded-[12px] bg-[#6c00ff] text-white font-bold border border-[#6c00ff] shadow-sm text-xs sm:text-sm">
+              Despesa Provável
+            </div>
+          ) : (
+            (['receita', 'despesa', 'despesa_cartao', 'transferencia'] as LancamentoType[]).map((t) => (
+              <button
+                key={t}
+                onClick={() => handleTipoChange(t)}
+                className={`flex-1 py-2.5 px-1 text-center rounded-[12px] transition-all duration-200 border text-xs sm:text-sm ${
+                  tipo === t
+                    ? t === 'receita'
+                      ? 'bg-[#00cc52] text-white font-bold border-[#00cc52] shadow-sm'
+                      : t === 'despesa'
+                      ? 'bg-[#d03c4d] text-white font-bold border-[#d03c4d] shadow-sm'
+                      : t === 'despesa_cartao'
+                      ? 'bg-[#ed793a] text-white font-bold border-[#ed793a] shadow-sm'
+                      : 'bg-[#1c7ae4] text-white font-bold border-[#1c7ae4] shadow-sm'
+                    : 'text-[var(--text-discreto)] hover:text-[var(--text-general)] hover:bg-[var(--bg-primary)]/40 border-transparent bg-transparent'
+                }`}
+              >
+                {t === 'receita' && 'Receita'}
+                {t === 'despesa' && 'Despesa'}
+                {t === 'despesa_cartao' && 'Cartão'}
+                {t === 'transferencia' && 'Transf.'}
+              </button>
+            ))
+          )}
         </div>
 
         {/* Form Body */}
@@ -407,15 +463,20 @@ export function LancamentoModal({
                   </button>
                 </>
               )}
+              {tipo === 'despesa_provavel' && (
+                <span className="inline-block px-2.5 py-1 rounded-[10px] bg-[#6c00ff]/15 text-[#6c00ff] text-[10px] font-extrabold uppercase tracking-wider">
+                  Sem Data • Provável
+                </span>
+              )}
             </div>
           </div>
 
           {/* Shared / Reimbursement Toggle */}
-          {(tipo === 'despesa' || tipo === 'despesa_cartao' || tipo === 'receita') && (
+          {(tipo === 'despesa' || tipo === 'despesa_cartao' || tipo === 'receita' || tipo === 'despesa_provavel') && (
             <div className="border-t border-b border-[var(--bg-tertiary)] py-4 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Share2 size={18} className="text-indigo-500" />
+                  <Share2 size={18} className="text-[#ff006c]" />
                   <div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold text-[var(--text-general)]">
@@ -426,8 +487,8 @@ export function LancamentoModal({
                         onClick={() => setShowSharedInfo(!showSharedInfo)}
                         className={`p-1 rounded-full transition-all cursor-pointer ${
                           showSharedInfo 
-                            ? 'text-indigo-500 bg-indigo-500/10' 
-                            : 'text-[var(--text-discreto)] hover:text-indigo-500 hover:bg-indigo-500/10'
+                            ? 'text-[#ff006c] bg-[#ff006c]/10' 
+                            : 'text-[var(--text-discreto)] hover:text-[#ff006c] hover:bg-[#ff006c]/10'
                         }`}
                         title="Ajuda / Informações"
                       >
@@ -445,7 +506,7 @@ export function LancamentoModal({
                   type="button"
                   onClick={() => setIsShared(!isShared)}
                   className={`toggle-switch rounded-full transition-colors ${
-                    isShared ? 'bg-indigo-500' : 'bg-[var(--bg-tertiary)]'
+                    isShared ? 'bg-[#ff006c]' : 'bg-[var(--bg-tertiary)]'
                   }`}
                 >
                   <span
@@ -459,20 +520,20 @@ export function LancamentoModal({
               {isShared && (
                 <div className="space-y-3 pt-2">
                   {showSharedInfo && (
-                    <div className="bg-indigo-500/5 border border-indigo-500/10 rounded-xl p-3 text-xs text-[var(--text-general)] space-y-2 transition-all">
-                      <div className="flex items-center gap-2 font-bold text-indigo-500">
+                    <div className="bg-[#ff006c]/5 border border-[#ff006c]/10 rounded-xl p-3 text-xs text-[var(--text-general)] space-y-2 transition-all">
+                      <div className="flex items-center gap-2 font-bold text-[#ff006c]">
                         <Info size={14} />
                         <span>Instruções de Preenchimento</span>
                       </div>
                       <div className="space-y-1.5 text-[10px] leading-relaxed text-[var(--text-discreto)]">
                         <p>
-                          <strong className="text-indigo-500">💰 Valor Direto (R$):</strong> Digite um valor numérico fixo para o participante (ex: <code className="bg-indigo-500/10 text-indigo-500 px-1 py-0.2 rounded font-mono">15,50</code>).
+                          <strong className="text-[#ff006c]">💰 Valor Direto (R$):</strong> Digite um valor numérico fixo para o participante (ex: <code className="bg-[#ff006c]/10 text-[#ff006c] px-1 py-0.2 rounded font-mono">15,50</code>).
                         </p>
                         <p>
-                          <strong className="text-indigo-500">📊 Porcentagem (%):</strong> Altere a unidade para <span className="font-bold text-indigo-500">%</span> e insira o percentual do total (ex: <code className="bg-indigo-500/10 text-indigo-500 px-1 py-0.2 rounded font-mono">50</code> para 50%).
+                          <strong className="text-[#ff006c]">📊 Porcentagem (%):</strong> Altere a unidade para <span className="font-bold text-[#ff006c]">%</span> e insira o percentual do total (ex: <code className="bg-[#ff006c]/10 text-[#ff006c] px-1 py-0.2 rounded font-mono">50</code> para 50%).
                         </p>
                         <p>
-                          <strong className="text-indigo-500">🧮 Frações Dinâmicas:</strong> Com a unidade em <span className="font-bold text-indigo-500">R$</span>, você pode digitar frações como <code className="bg-indigo-500/10 text-indigo-500 px-1 py-0.2 rounded font-mono">1/3</code>, <code className="bg-indigo-500/10 text-indigo-500 px-1 py-0.2 rounded font-mono">2/5</code> etc. O aplicativo dividirá automaticamente o valor total do lançamento pela fração inserida.
+                          <strong className="text-[#ff006c]">🧮 Frações Dinâmicas:</strong> Com a unidade em <span className="font-bold text-[#ff006c]">R$</span>, você pode digitar frações como <code className="bg-[#ff006c]/10 text-[#ff006c] px-1 py-0.2 rounded font-mono">1/3</code>, <code className="bg-[#ff006c]/10 text-[#ff006c] px-1 py-0.2 rounded font-mono">2/5</code> etc. O aplicativo dividirá automaticamente o valor total do lançamento pela fração inserida.
                         </p>
                       </div>
                     </div>
@@ -532,7 +593,7 @@ export function LancamentoModal({
                               className="w-full py-2 px-3 pr-20 bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-lg text-xs text-[var(--text-general)] focus:outline-hidden"
                             />
                             {p.isPorcentagem ? (
-                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-indigo-500">
+                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#ff006c]">
                                 {(() => {
                                   if (p.rawValor && p.rawValor.includes('/')) {
                                     const parts = p.rawValor.split('/');
@@ -548,7 +609,7 @@ export function LancamentoModal({
                                 })()}
                               </span>
                             ) : (p.rawValor && p.rawValor.includes('/')) ? (
-                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-indigo-500">
+                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#ff006c]">
                                 {(() => {
                                    const parts = p.rawValor.split('/');
                                    if (parts.length === 2) {
@@ -585,7 +646,7 @@ export function LancamentoModal({
                               }}
                               className={`px-2.5 py-1.5 rounded-md text-[10px] font-bold transition-all ${
                                 !p.isPorcentagem 
-                                  ? 'bg-indigo-500 text-white shadow-xs' 
+                                  ? 'bg-[#ff006c] text-white shadow-xs' 
                                   : 'text-[var(--text-discreto)] hover:bg-[var(--bg-tertiary)]'
                               }`}
                             >
@@ -611,7 +672,7 @@ export function LancamentoModal({
                               }}
                               className={`px-3 py-1.5 rounded-md text-[10px] font-bold transition-all ${
                                 p.isPorcentagem 
-                                  ? 'bg-indigo-500 text-white shadow-xs' 
+                                  ? 'bg-[#ff006c] text-white shadow-xs' 
                                   : 'text-[var(--text-discreto)] hover:bg-[var(--bg-tertiary)]'
                               }`}
                             >
@@ -626,7 +687,7 @@ export function LancamentoModal({
                   <button
                     type="button"
                     onClick={addParticipante}
-                    className="w-full py-2.5 border border-dashed border-[var(--bg-tertiary)] rounded-xl text-indigo-500 flex items-center justify-center gap-2 hover:bg-indigo-500/5 transition-all text-xs font-bold"
+                    className="w-full py-2.5 border border-dashed border-[var(--bg-tertiary)] rounded-xl text-[#ff006c] flex items-center justify-center gap-2 hover:bg-[#ff006c]/5 transition-all text-xs font-bold"
                   >
                     <Plus size={16} /> Adicionar Participante
                   </button>
@@ -635,38 +696,40 @@ export function LancamentoModal({
             </div>
           )}
 
-          {/* Date Selector */}
-          <div>
-            <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-2">DATA</span>
-            <div className="flex gap-2 text-sm">
-              {(['hoje', 'ontem', 'personalizado'] as const).map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setDataSelection(opt)}
-                  className={`flex-1 py-2 px-3 rounded-[12px] flex items-center justify-center gap-1.5 border transition-all ${
-                    dataSelection === opt
-                      ? 'bg-[var(--bg-secondary)] border-[var(--bg-secondary)] text-white font-medium'
-                      : 'bg-transparent border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
-                  }`}
-                >
-                  {opt === 'personalizado' && <Calendar size={14} />}
-                  {opt === 'hoje' && 'Hoje'}
-                  {opt === 'ontem' && 'Ontem'}
-                  {opt === 'personalizado' && 'Outro'}
-                </button>
-              ))}
-            </div>
+          {/* Date Selector (hidden for Despesa Provável) */}
+          {tipo !== 'despesa_provavel' && (
+            <div>
+              <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-2">DATA</span>
+              <div className="flex gap-2 text-sm">
+                {(['hoje', 'ontem', 'personalizado'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setDataSelection(opt)}
+                    className={`flex-1 py-2 px-3 rounded-[12px] flex items-center justify-center gap-1.5 border transition-all ${
+                      dataSelection === opt
+                        ? 'bg-[var(--bg-secondary)] border-[var(--bg-secondary)] text-white font-medium'
+                        : 'bg-transparent border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    {opt === 'personalizado' && <Calendar size={14} />}
+                    {opt === 'hoje' && 'Hoje'}
+                    {opt === 'ontem' && 'Ontem'}
+                    {opt === 'personalizado' && 'Outro'}
+                  </button>
+                ))}
+              </div>
 
-            {dataSelection === 'personalizado' && (
-              <input
-                type="date"
-                value={customData}
-                onChange={(e) => setCustomData(e.target.value)}
-                className="w-full mt-2 py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[12px] text-[var(--text-general)] focus:outline-hidden text-sm"
-              />
-            )}
-          </div>
+              {dataSelection === 'personalizado' && (
+                <input
+                  type="date"
+                  value={customData}
+                  onChange={(e) => setCustomData(e.target.value)}
+                  className="w-full mt-2 py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[12px] text-[var(--text-general)] focus:outline-hidden text-sm"
+                />
+              )}
+            </div>
+          )}
 
           {/* Description */}
           <div>
@@ -682,6 +745,80 @@ export function LancamentoModal({
           </div>
 
           {/* Type specific drop downs */}
+          {tipo === 'despesa_provavel' && (
+            <div className="space-y-3">
+              <div>
+                <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-1.5">FORMA DE PAGAMENTO PREVISTA</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProvavelDestino('conta')}
+                    className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                      provavelDestino === 'conta'
+                        ? 'bg-[#6c00ff] border-[#6c00ff] text-white'
+                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    <Wallet size={14} />
+                    <span>Conta Bancária</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProvavelDestino('cartao')}
+                    className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                      provavelDestino === 'cartao'
+                        ? 'bg-[#6c00ff] border-[#6c00ff] text-white'
+                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    <CreditCard size={14} />
+                    <span>Cartão de Crédito</span>
+                  </button>
+                </div>
+              </div>
+
+              {provavelDestino === 'conta' ? (
+                <div>
+                  <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-1">CONTA BANCÁRIA</span>
+                  <select
+                    value={contaId}
+                    onChange={(e) => setContaId(e.target.value)}
+                    className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[16px] text-[var(--text-general)] focus:outline-hidden text-sm"
+                  >
+                    {contas.length === 0 ? (
+                      <option value="">Nenhuma conta cadastrada</option>
+                    ) : (
+                      contas.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.nome}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-1">CARTÃO DE CRÉDITO</span>
+                  <select
+                    value={cartaoId}
+                    onChange={(e) => setCartaoId(e.target.value)}
+                    className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[16px] text-[var(--text-general)] focus:outline-hidden text-sm"
+                  >
+                    {cartoes.length === 0 ? (
+                      <option value="">Nenhum cartão cadastrado</option>
+                    ) : (
+                      cartoes.map((card) => (
+                        <option key={card.id} value={card.id}>
+                          {card.nome} (Fatura Dia {card.diaVencimento})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
           {tipo === 'despesa_cartao' && (
             <div>
               <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-1">CARTÃO DE CRÉDITO</span>
@@ -726,7 +863,7 @@ export function LancamentoModal({
           )}
 
           {/* Source Account (For Income/Expense/Transfer) */}
-          {tipo !== 'despesa_cartao' && (
+          {tipo !== 'despesa_cartao' && tipo !== 'despesa_provavel' && (
             <div>
               <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-1">
                 {tipo === 'transferencia' ? 'DA CONTA (ORIGEM)' : 'CONTA BANCÁRIA'}
@@ -771,8 +908,38 @@ export function LancamentoModal({
             </div>
           )}
 
+          {/* Fixar Toggle (Only for Despesa Provável) */}
+          {tipo === 'despesa_provavel' && (
+            <div className="border-t border-[var(--bg-tertiary)] pt-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Pin size={18} className="text-[#6c00ff] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-sm font-semibold text-[var(--text-general)] block">Fixar</span>
+                    <span className="text-xs text-[var(--text-discreto)]">
+                      Repetir automaticamente com o valor original sempre que for finalizado
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFixar(!fixar)}
+                  className={`toggle-switch rounded-full transition-colors shrink-0 ${
+                    fixar ? 'bg-[#6c00ff]' : 'bg-[var(--bg-tertiary)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-[2px] left-[2px] w-5 h-5 bg-white rounded-full transition-transform ${
+                      fixar ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Recurrence Toggles (Only for Receita, Despesa, Despesa de Cartão) */}
-          {tipo !== 'transferencia' && (
+          {tipo !== 'transferencia' && tipo !== 'despesa_provavel' && (
             <div className="border-t border-[var(--bg-tertiary)] pt-4 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -885,6 +1052,8 @@ export function LancamentoModal({
                 ? 'bg-[#d03c4d]'
                 : tipo === 'despesa_cartao'
                 ? 'bg-[#ed793a]'
+                : tipo === 'despesa_provavel'
+                ? 'bg-[#6c00ff]'
                 : 'bg-[#1c7ae4]'
             }`}
           >

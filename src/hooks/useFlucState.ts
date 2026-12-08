@@ -93,7 +93,8 @@ export function useFlucState() {
     const sharesMap = new Map<string, { total: number, count: number, descriptions: string[], date: string }>();
     
     uniqueBaseLancamentos.forEach(l => {
-      if (l.isShared && l.participantes && l.participantes.length > 0) {
+      if (l.tipo === 'despesa_provavel') return;
+      if (l.isShared && l.participantes && l.participantes.length > 0 && l.data) {
         const monthYear = l.data.substring(0, 7); // YYYY-MM
         
         l.participantes.forEach(p => {
@@ -299,6 +300,7 @@ export function useFlucState() {
   // Helper: check if a transaction date is in a given month and year (YYYY-MM)
   const isDateInMonthYear = (dateStr: string, monthYearStr: string) => {
     // dateStr: YYYY-MM-DD, monthYearStr: YYYY-MM
+    if (!dateStr) return false;
     return dateStr.startsWith(monthYearStr);
   };
 
@@ -372,6 +374,7 @@ export function useFlucState() {
     let balance = conta.saldoInicial;
 
     state.lancamentos.forEach((l) => {
+      if (l.tipo === 'despesa_provavel') return;
       if (upToDate && l.data > upToDate) return;
 
       if ((l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') && l.contaId === contaId && l.recebidoPagoEfetivado) {
@@ -481,12 +484,20 @@ export function useFlucState() {
     return cofrinhosWithBalances.reduce((sum, c) => sum + c.saldoAtual, 0);
   };
 
+  // SUM OF PROBABLE EXPENSES (Despesas Prováveis)
+  const getTotalProvaveisValue = (): number => {
+    return state.lancamentos
+      .filter((l) => l.tipo === 'despesa_provavel')
+      .reduce((sum, l) => sum + l.valor, 0);
+  };
+
   // Month-Year calculations for Receipts and Expenses (specific to selected month-year)
   const getPeriodStats = (monthYearStr: string, accountId?: string, cartaoId?: string) => {
     let receitas = 0;
     let despesas = 0;
 
     state.lancamentos.forEach((l) => {
+      if (l.tipo === 'despesa_provavel') return;
       if (!isDateInMonthYear(l.data, monthYearStr)) return;
       if (l.tipo === 'receita' && l.isShared && !l.id.startsWith('reimb-')) return;
 
@@ -548,6 +559,7 @@ export function useFlucState() {
     if (conta) balance = conta.saldoInicial;
 
     state.lancamentos.forEach((l) => {
+      if (l.tipo === 'despesa_provavel') return;
       if (l.data < currentMonthStart && l.recebidoPagoEfetivado) {
         if ((l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') && l.contaId === accountId) {
           balance += l.valor;
@@ -571,6 +583,7 @@ export function useFlucState() {
     let balance = getSaldoMesAnterior(monthYearStr, accountId);
 
     state.lancamentos.forEach((l) => {
+      if (l.tipo === 'despesa_provavel') return;
       if (l.data.startsWith(monthYearStr) && l.recebidoPagoEfetivado) {
         if ((l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') && l.contaId === accountId) {
           balance += l.valor;
@@ -596,6 +609,7 @@ export function useFlucState() {
     let despesasPendentes = 0;
 
     state.lancamentos.forEach((l) => {
+      if (l.tipo === 'despesa_provavel') return;
       if (!isDateInMonthYear(l.data, monthYearStr)) return;
 
       if (l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') {
@@ -756,6 +770,7 @@ export function useFlucState() {
     getCardAvailableLimit,
     getTotalInvoicesValue,
     getTotalReservedValue,
+    getTotalProvaveisValue,
     getPeriodStats,
     getForecastData,
     getSaldoMesAnterior,

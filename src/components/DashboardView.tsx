@@ -23,7 +23,10 @@ import {
   Info,
   Pencil,
   HandHelping,
-  Wrench
+  Wrench,
+  Clock,
+  PlusCircle,
+  Pin
 } from 'lucide-react';
 import { EditLancamentoModal } from './EditLancamentoModal';
 import { SyncStatusIcon } from './SyncStatusIcon';
@@ -41,6 +44,9 @@ interface DashboardViewProps {
   categorias: Categoria[];
   lancamentos: Lancamento[];
   cofrinhos: Cofrinho[];
+  activeTab?: 'contas' | 'cartoes' | 'provaveis';
+  onTabChange?: (tab: 'contas' | 'cartoes' | 'provaveis') => void;
+  totalProvaveis?: number;
   onOpenAddModal: () => void;
   onOpenSyncModal?: () => void;
   getAccountBalance: (id: string) => number;
@@ -65,6 +71,13 @@ interface DashboardViewProps {
   onOpenMenu: () => void;
   onEditLancamento?: (id: string, updatedFields: Partial<Lancamento>, mode: 'este' | 'futuros' | 'todos') => void;
   onDeleteLancamento?: (id: string, mode: 'este' | 'futuros' | 'todos') => void;
+  onFinalizeProvavel?: (id: string, params: {
+    valor: number;
+    targetType: 'conta' | 'cartao';
+    contaId?: string;
+    cartaoId?: string;
+    monthYear: string;
+  }) => void;
 }
 
 import { formatCurrency, parseCurrencyInput, formatCurrencyInput } from '../utils/currency';
@@ -75,6 +88,9 @@ export function DashboardView({
   categorias,
   lancamentos,
   cofrinhos,
+  activeTab: propActiveTab,
+  onTabChange,
+  totalProvaveis,
   onOpenAddModal,
   onOpenSyncModal,
   getAccountBalance,
@@ -90,10 +106,19 @@ export function DashboardView({
   onAddLancamento,
   onOpenMenu,
   onEditLancamento,
-  onDeleteLancamento
+  onDeleteLancamento,
+  onFinalizeProvavel
 }: DashboardViewProps) {
-  // Tab selected: "contas" or "cartoes"
-  const [activeTab, setActiveTab] = useState<'contas' | 'cartoes'>('contas');
+  // Tab selected: "contas", "cartoes" or "provaveis"
+  const [localActiveTab, setLocalActiveTab] = useState<'contas' | 'cartoes' | 'provaveis'>('contas');
+  const activeTab = propActiveTab ?? localActiveTab;
+  const setActiveTab = (tab: 'contas' | 'cartoes' | 'provaveis') => {
+    if (onTabChange) {
+      onTabChange(tab);
+    } else {
+      setLocalActiveTab(tab);
+    }
+  };
   
   // Floating Add Button visibility when scrolled past header button
   const [showFloatingButton, setShowFloatingButton] = useState(false);
@@ -213,6 +238,117 @@ export function DashboardView({
   const [transferSourceId, setTransferSourceId] = useState('');
   const [transferTargetId, setTransferTargetId] = useState('');
 
+  // Prováveis states (filter, sort, update value modal, finalize modal)
+  const [provavelFilter, setProvavelFilter] = useState<'all' | 'conta' | 'cartao'>('all');
+  const [provavelSortBy, setProvavelSortBy] = useState<'valor' | 'nome'>('valor');
+  const [provavelSortOrder, setProvavelSortOrder] = useState<'asc' | 'desc'>('desc');
+
+  const [updatingProvavelLanc, setUpdatingProvavelLanc] = useState<Lancamento | null>(null);
+  const [updateProvavelMode, setUpdateProvavelMode] = useState<'add' | 'set'>('add');
+  const [updateProvavelInput, setUpdateProvavelInput] = useState<string>('');
+
+  const [finalizingProvavelLanc, setFinalizingProvavelLanc] = useState<Lancamento | null>(null);
+  const [finalizeValor, setFinalizeValor] = useState<string>('');
+  const [finalizeTargetType, setFinalizeTargetType] = useState<'conta' | 'cartao'>('conta');
+  const [finalizeContaId, setFinalizeContaId] = useState<string>('');
+  const [finalizeCartaoId, setFinalizeCartaoId] = useState<string>('');
+  const [finalizeMonthYear, setFinalizeMonthYear] = useState<string>(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const handleOpenUpdateProvavel = (l: Lancamento) => {
+    setUpdatingProvavelLanc(l);
+    setUpdateProvavelMode('add');
+    setUpdateProvavelInput('');
+  };
+
+  const handleConfirmUpdateProvavel = () => {
+    if (!updatingProvavelLanc || !onEditLancamento) return;
+    const inputVal = parseCurrencyInput(updateProvavelInput);
+    if (isNaN(inputVal) || inputVal <= 0) {
+      window.showToast?.('Por favor, digite um valor válido.', 'erro');
+      return;
+    }
+
+    const newTotal = updateProvavelMode === 'add'
+      ? Number((updatingProvavelLanc.valor + inputVal).toFixed(2))
+      : Number(inputVal.toFixed(2));
+
+    const updatedFields: Partial<Lancamento> = { valor: newTotal };
+    if (updatingProvavelLanc.valorOriginal === undefined) {
+      updatedFields.valorOriginal = updatingProvavelLanc.valor;
+    }
+
+    onEditLancamento(updatingProvavelLanc.id, updatedFields, 'este');
+    window.showToast?.(
+      updateProvavelMode === 'add'
+        ? `Valor somado! Novo total: R$ ${formatCurrency(newTotal)}`
+        : `Valor atualizado para R$ ${formatCurrency(newTotal)}!`,
+      'sucesso'
+    );
+    setUpdatingProvavelLanc(null);
+    setUpdateProvavelInput('');
+  };
+
+  const handleOpenFinalizeProvavel = (l: Lancamento) => {
+    setFinalizingProvavelLanc(l);
+    setFinalizeValor(formatCurrency(l.valor));
+    const hasCard = Boolean(l.cartaoId);
+    setFinalizeTargetType(hasCard ? 'cartao' : (contas.length > 0 ? 'conta' : 'cartao'));
+    const mainContaId = contas.find(c => c.isMain)?.id || contas[0]?.id || '';
+    setFinalizeContaId(l.contaId || mainContaId);
+    setFinalizeCartaoId(l.cartaoId || cartoes[0]?.id || '');
+    setFinalizeMonthYear(currentDate);
+  };
+
+  const handleShiftFinalizeMonth = (dir: 'prev' | 'next') => {
+    const [year, month] = finalizeMonthYear.split('-').map(Number);
+    let targetMonth = dir === 'prev' ? month - 1 : month + 1;
+    let targetYear = year;
+    if (targetMonth === 0) {
+      targetMonth = 12;
+      targetYear -= 1;
+    } else if (targetMonth === 13) {
+      targetMonth = 1;
+      targetYear += 1;
+    }
+    setFinalizeMonthYear(`${targetYear}-${String(targetMonth).padStart(2, '0')}`);
+  };
+
+  const handleConfirmFinalizeProvavel = () => {
+    if (!finalizingProvavelLanc || !onFinalizeProvavel) return;
+    const parsedValor = parseCurrencyInput(finalizeValor);
+    if (isNaN(parsedValor) || parsedValor <= 0) {
+      window.showToast?.('Por favor, informe um valor válido para efetivação.', 'erro');
+      return;
+    }
+    if (finalizeTargetType === 'conta' && !finalizeContaId) {
+      window.showToast?.('Por favor, selecione uma conta bancária.', 'erro');
+      return;
+    }
+    if (finalizeTargetType === 'cartao' && !finalizeCartaoId) {
+      window.showToast?.('Por favor, selecione um cartão de crédito.', 'erro');
+      return;
+    }
+
+    onFinalizeProvavel(finalizingProvavelLanc.id, {
+      valor: parsedValor,
+      targetType: finalizeTargetType,
+      contaId: finalizeTargetType === 'conta' ? finalizeContaId : undefined,
+      cartaoId: finalizeTargetType === 'cartao' ? finalizeCartaoId : undefined,
+      monthYear: finalizeMonthYear
+    });
+
+    window.showToast?.(
+      finalizingProvavelLanc.fixar
+        ? `"${finalizingProvavelLanc.descricao}" finalizada em ${getMonthNamePortuguese(finalizeMonthYear)} e relançada em Prováveis!`
+        : `"${finalizingProvavelLanc.descricao}" finalizada em ${getMonthNamePortuguese(finalizeMonthYear)}!`,
+      'sucesso'
+    );
+    setFinalizingProvavelLanc(null);
+  };
+
   const getMonthNamePortuguese = (monthYearStr: string) => {
     const [year, month] = monthYearStr.split('-').map(Number);
     const months = [
@@ -231,6 +367,27 @@ export function DashboardView({
 
   // Forecast data ignores account filters to always show total forecast for the card and forecast popup
   const forecastData = getForecastData(currentDate);
+
+  // Total Probable Expenses (never filtered by month)
+  const provavelLancamentos = React.useMemo(() => {
+    return lancamentos.filter((l) => l.tipo === 'despesa_provavel');
+  }, [lancamentos]);
+
+  const provaveisSum = totalProvaveis ?? provavelLancamentos.reduce((sum, l) => sum + l.valor, 0);
+
+  const filteredProvaveis = React.useMemo(() => {
+    const base = provavelLancamentos.filter((l) => {
+      if (provavelFilter === 'conta') return Boolean(l.contaId) && !l.cartaoId;
+      if (provavelFilter === 'cartao') return Boolean(l.cartaoId);
+      return true;
+    });
+    return [...base].sort((a, b) => {
+      const comp = provavelSortBy === 'valor'
+        ? a.valor - b.valor
+        : a.descricao.localeCompare(b.descricao, 'pt-BR');
+      return provavelSortOrder === 'asc' ? comp : -comp;
+    });
+  }, [provavelLancamentos, provavelFilter, provavelSortBy, provavelSortOrder]);
 
   // Custom calculation: Sum of all expenses, regardless of consolidation status, plus card invoices
   const dashboardExpenseLancamentos = React.useMemo(() => {
@@ -282,8 +439,7 @@ export function DashboardView({
         if (selectedContaId === 'all' || l.contaId === selectedContaId) {
           sum += l.valor;
         }
-      } else {
-        // activeTab === 'cartoes'
+      } else if (activeTab === 'cartoes') {
         if (selectedCartaoId === 'all') {
           sum += l.valor;
         }
@@ -294,6 +450,7 @@ export function DashboardView({
 
   // Filtered launches inside the selected month-year
   const filteredLancamentos = lancamentos.filter((l) => {
+    if (l.tipo === 'despesa_provavel') return false;
     if (l.tipo === 'receita' && l.isShared && !l.id.startsWith('reimb-')) return false;
 
     const inMonth = l.data.startsWith(currentDate);
@@ -308,13 +465,14 @@ export function DashboardView({
         return l.contaId === selectedContaId;
       }
       return l.tipo !== 'despesa_cartao'; // exclude card expenses when looking at general cash accounts
-    } else {
+    } else if (activeTab === 'cartoes') {
       // Cards mode: either all cards or specific
       if (selectedCartaoId !== 'all') {
         return l.tipo === 'despesa_cartao' && l.cartaoId === selectedCartaoId;
       }
       return l.tipo === 'despesa_cartao';
     }
+    return false;
   });
 
   // Sorting logic with full chronological date comparison
@@ -459,8 +617,10 @@ export function DashboardView({
           <button
             ref={headerAddButtonRef}
             onClick={onOpenAddModal}
-            className="flex w-10 h-10 rounded-full bg-[var(--bg-secondary)] text-white items-center justify-center hover:opacity-90 transition-all cursor-pointer"
-            title="Adicionar Lançamento"
+            className={`flex w-10 h-10 rounded-full text-white items-center justify-center hover:opacity-90 transition-all cursor-pointer ${
+              activeTab === 'provaveis' ? 'bg-[#6c00ff]' : 'bg-[var(--bg-secondary)]'
+            }`}
+            title={activeTab === 'provaveis' ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
             id="fab-add-launch"
           >
             <Plus size={20} className="stroke-[2.5]" />
@@ -470,32 +630,290 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 2. Top Tab Selector (Contas vs Cartões) */}
-      <div id="dashboard-accounts-cards-tabs" className="flex bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] p-1.5 rounded-[18px] text-sm font-semibold max-w-sm">
+      {/* 2. Top Tab Selector (Contas vs Cartões vs Prováveis) */}
+      <div id="dashboard-accounts-cards-tabs" className="flex bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] p-1.5 rounded-[18px] text-xs sm:text-sm font-semibold w-full max-w-md">
         <button
           onClick={() => setActiveTab('contas')}
-          className={`flex-1 py-2.5 px-4 rounded-[14px] flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`flex-1 py-2.5 px-3 rounded-[14px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             activeTab === 'contas'
               ? 'bg-[var(--bg-secondary)] text-white border border-[var(--bg-secondary)]'
               : 'text-[var(--text-discreto)] hover:text-[var(--text-general)]'
           }`}
         >
-          <Wallet size={16} />
+          <Wallet size={15} />
           <span>Contas</span>
         </button>
         <button
           onClick={() => setActiveTab('cartoes')}
-          className={`flex-1 py-2.5 px-4 rounded-[14px] flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`flex-1 py-2.5 px-3 rounded-[14px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             activeTab === 'cartoes'
               ? 'bg-[var(--bg-secondary)] text-white border border-[var(--bg-secondary)]'
               : 'text-[var(--text-discreto)] hover:text-[var(--text-general)]'
           }`}
         >
-          <CreditCard size={16} />
+          <CreditCard size={15} />
           <span>Cartões</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('provaveis')}
+          className={`flex-1 py-2.5 px-3 rounded-[14px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            activeTab === 'provaveis'
+              ? 'bg-[#6c00ff] text-white border border-[#6c00ff]'
+              : 'text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+          }`}
+        >
+          <Clock size={15} />
+          <span>Prováveis</span>
         </button>
       </div>
 
+      {activeTab === 'provaveis' ? (
+        <div className="w-full flex-1 flex flex-col space-y-6">
+          {/* Filter Pills for Prováveis */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-semibold">
+              <button
+                onClick={() => setProvavelFilter('all')}
+                className={`px-3.5 py-2 tag-flat transition-colors shrink-0 cursor-pointer ${
+                  provavelFilter === 'all'
+                    ? 'bg-[#6c00ff] text-white'
+                    : 'bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                }`}
+              >
+                Todos
+              </button>
+              <button
+                onClick={() => setProvavelFilter('conta')}
+                className={`px-3.5 py-2 tag-flat transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                  provavelFilter === 'conta'
+                    ? 'bg-[#6c00ff] text-white'
+                    : 'bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                }`}
+              >
+                <Wallet size={13} />
+                <span>Em Contas</span>
+              </button>
+              <button
+                onClick={() => setProvavelFilter('cartao')}
+                className={`px-3.5 py-2 tag-flat transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                  provavelFilter === 'cartao'
+                    ? 'bg-[#6c00ff] text-white'
+                    : 'bg-[var(--bg-primary)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                }`}
+              >
+                <CreditCard size={13} />
+                <span>Em Cartões</span>
+              </button>
+            </div>
+
+            {/* MAIN PROVÁVEIS SUMMARY CARD */}
+            <div className="card-flat p-6 flex flex-col justify-between min-h-[180px] relative overflow-hidden bg-gradient-to-br from-[var(--bg-primary)] to-[var(--bg-primary)]/80">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-[#6c00ff]/10 rounded-full blur-2xl -mr-8 -mt-8" />
+
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-[var(--text-discreto)] uppercase tracking-widest">
+                    TOTAL EM DESPESAS PROVÁVEIS
+                  </span>
+                </div>
+                <h1 className="text-4xl font-extrabold text-[#6c00ff] mt-1 tracking-tight">
+                  R$ {formatCurrency(provaveisSum)}
+                </h1>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 border-t border-[var(--bg-tertiary)]/50 pt-4 mt-6">
+                <div
+                  onClick={() => setActivePopup('previsao')}
+                  className="cursor-pointer hover:bg-[var(--bg-tertiary)]/30 p-2 -m-2 rounded-[16px] transition-colors"
+                >
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider">PREVISÃO DE SALDO</span>
+                    <HelpCircle size={10} className="text-[var(--text-discreto)]" />
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-1.5 mt-0.5">
+                    <p className={`text-sm font-bold ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
+                      R$ {formatCurrency(forecastData.forecast)}
+                    </p>
+                    {provaveisSum > 0 && (
+                      <span className="text-xs font-extrabold text-[#6c00ff]">
+                        (R$ {formatCurrency(forecastData.forecast - provaveisSum)})
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block">
+                    LANÇAMENTOS
+                  </span>
+                  <p className="text-sm font-bold text-[var(--text-general)] mt-0.5">
+                    {provavelLancamentos.length} {provavelLancamentos.length === 1 ? 'despesa provável' : 'despesas prováveis'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* List of Probable Expenses */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[var(--text-discreto)] uppercase tracking-wider">
+                  Despesas Prováveis
+                </h3>
+                <span className="text-xs font-semibold bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-[var(--text-discreto)]">
+                  {filteredProvaveis.length} {filteredProvaveis.length === 1 ? 'item' : 'itens'}
+                </span>
+              </div>
+
+              {filteredProvaveis.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                  {([
+                    { id: 'valor', label: 'Valor' },
+                    { id: 'nome', label: 'Nome' }
+                  ] as const).map((opt) => {
+                    const isActive = provavelSortBy === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        onClick={() => {
+                          if (isActive) {
+                            setProvavelSortOrder(provavelSortOrder === 'asc' ? 'desc' : 'asc');
+                          } else {
+                            setProvavelSortBy(opt.id);
+                            setProvavelSortOrder(opt.id === 'nome' ? 'asc' : 'desc');
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[10px] font-bold flex items-center gap-1.5 transition-all border shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'bg-[#6c00ff] border-transparent text-white'
+                            : 'bg-[var(--bg-primary)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                        }`}
+                      >
+                        {opt.label}
+                        {isActive && (
+                          provavelSortOrder === 'asc' ? <ChevronUp size={10} /> : <ChevronDown size={10} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {filteredProvaveis.length === 0 ? (
+              <div className="bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] p-10 text-center text-[var(--text-discreto)]">
+                <p className="text-sm font-medium">Nenhuma despesa provável cadastrada.</p>
+                <p className="text-xs mt-1">Clique no botão "+" roxo para adicionar uma despesa provável.</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredProvaveis.map((l, idx) => {
+                  const cat = categorias.find((c) => c.id === l.categoriaId);
+                  const isCardTarget = Boolean(l.cartaoId);
+                  const targetCard = isCardTarget ? cartoes.find(cr => cr.id === l.cartaoId) : undefined;
+                  const targetConta = !isCardTarget ? contas.find(c => c.id === l.contaId) : undefined;
+
+                  return (
+                    <div
+                      key={`${l.id}-${idx}`}
+                      className="bg-[var(--bg-primary)] border border-[#6c00ff]/30 rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-transform hover:scale-[1.005]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="p-3 rounded-[14px] bg-[#6c00ff]/20 text-[#6c00ff] shrink-0">
+                          <CategoryIcon name={cat?.nome} icon={cat?.icone} size={22} strokeWidth={2.3} />
+                        </div>
+
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-[var(--text-general)] truncate">
+                            {l.descricao}
+                          </h4>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-[var(--text-discreto)] mt-0.5">
+                            <span className="uppercase tracking-wider">{cat?.nome || 'Geral'}</span>
+                            <span>•</span>
+                            <div
+                              className="px-1.5 py-0.5 rounded-[6px] flex items-center justify-center text-[9px] font-bold text-white shadow-xs"
+                              style={{
+                                backgroundColor: isCardTarget
+                                  ? (targetCard?.cor || '#718096')
+                                  : (targetConta?.cor || '#718096')
+                              }}
+                            >
+                              <span className="truncate max-w-[90px]">
+                                {isCardTarget
+                                  ? (targetCard?.nome || 'Cartão')
+                                  : (targetConta?.nome || 'Sem conta')}
+                              </span>
+                            </div>
+                            {l.fixar && (
+                              <span className="bg-[#6c00ff]/15 text-[#6c00ff] px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold inline-flex items-center gap-0.5">
+                                <Pin size={8} /> Fixado
+                              </span>
+                            )}
+                            {l.isShared && (
+                              <span className="bg-[#ff006c]/15 text-[#ff006c] px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold">Compartilhado</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:flex-col sm:items-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--bg-tertiary)]/50">
+                        <div className="sm:text-right">
+                          <p className="text-sm font-extrabold whitespace-nowrap text-[#6c00ff]">
+                            - R$ {formatCurrency(l.valor)}
+                          </p>
+                          {l.fixar && l.valorOriginal !== undefined && Math.abs(l.valorOriginal - l.valor) >= 0.01 && (
+                            <p className="text-[10px] font-semibold text-[var(--text-discreto)] whitespace-nowrap">
+                              Original: R$ {formatCurrency(l.valorOriginal)}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenUpdateProvavel(l)}
+                            className="px-2.5 py-1.5 bg-[#6c00ff]/15 hover:bg-[#6c00ff]/25 text-[#6c00ff] rounded-[10px] border border-[#6c00ff]/30 text-[10px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Atualizar ou adicionar valor"
+                          >
+                            <PlusCircle size={12} />
+                            <span>Atualizar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenFinalizeProvavel(l)}
+                            className="px-2.5 py-1.5 bg-[#00cc52]/15 hover:bg-[#00cc52]/25 text-[#00cc52] rounded-[10px] border border-[#00cc52]/30 text-[10px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Finalizar e efetivar lançamento"
+                          >
+                            <CheckCircle size={12} />
+                            <span>Finalizar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEdit(l)}
+                            className="p-1.5 bg-[var(--bg-app)] hover:bg-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)] rounded-[8px] border border-[var(--bg-tertiary)] transition-colors cursor-pointer"
+                            title="Editar lançamento"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStartDelete(l)}
+                            className="p-1.5 bg-[var(--bg-app)] hover:bg-red-500/15 text-[var(--text-discreto)] hover:text-red-500 rounded-[8px] border border-[var(--bg-tertiary)] hover:border-red-500/20 transition-colors cursor-pointer"
+                            title="Apagar lançamento"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={currentDate}
@@ -580,9 +998,19 @@ export function DashboardView({
                   <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider">PREVISÃO DE SALDO</span>
                   <HelpCircle size={10} className="text-[var(--text-discreto)]" />
                 </div>
-                <p className={`text-sm font-bold mt-0.5 ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
-                  R$ {formatCurrency(forecastData.forecast)}
-                </p>
+                <div className="flex flex-wrap items-baseline gap-1.5 mt-0.5">
+                  <p className={`text-sm font-bold ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
+                    R$ {formatCurrency(forecastData.forecast)}
+                  </p>
+                  {provaveisSum > 0 && (
+                    <span
+                      className="text-xs font-extrabold text-[#6c00ff]"
+                      title="Previsão considerando Despesas Prováveis"
+                    >
+                      (R$ {formatCurrency(forecastData.forecast - provaveisSum)})
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Reservado */}
@@ -824,7 +1252,7 @@ export function DashboardView({
               const isPaid = l.recebidoPagoEfetivado;
 
               let typeColor = 'text-[var(--text-general)]';
-              if (isReimb) typeColor = 'text-indigo-500';
+              if (isReimb) typeColor = 'text-[#ff006c]';
               else if (isAjuste) typeColor = 'text-[#ed793a]';
               else if (isRec) typeColor = 'text-[#00cc52]';
               else if (isRetiradaCof) typeColor = 'text-[#1c7ae4]';
@@ -854,7 +1282,7 @@ export function DashboardView({
                   <div className="flex items-center gap-3">
                     {/* Icon container */}
                     <div className={`p-3 rounded-[14px] ${
-                      isReimb ? 'bg-indigo-500/20 text-indigo-500' :
+                      isReimb ? 'bg-[#ff006c]/20 text-[#ff006c]' :
                       isAjuste ? 'bg-[#ed793a]/20 text-[#ed793a]' :
                       isRec ? 'bg-[#00cc52]/20 text-[#00cc52]' :
                       isCof ? 'bg-[#1c7ae4]/20 text-[#1c7ae4]' :
@@ -974,7 +1402,7 @@ export function DashboardView({
                       {(l.isShared || l.isReimbursement) && (
                         <button
                           onClick={() => handleShowDetails(l)}
-                          className="p-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-500 rounded-[8px] border border-indigo-500/20 transition-colors cursor-pointer"
+                          className="p-1.5 bg-[#ff006c]/10 hover:bg-[#ff006c]/20 text-[#ff006c] rounded-[8px] border border-[#ff006c]/20 transition-colors cursor-pointer"
                           title="Detalhes do compartilhamento"
                         >
                           <Info size={12} />
@@ -1033,6 +1461,7 @@ export function DashboardView({
       </div>
         </motion.div>
       </AnimatePresence>
+      )}
 
       {/* POPUP FLOATING OVERLAYS (EXACTLY AS SPECIFIED IN USER REQUIREMENT) */}
       
@@ -1142,6 +1571,18 @@ export function DashboardView({
                 <span>PREVISÃO FINAL</span>
                 <span className={forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}>R$ {formatCurrency(forecastData.forecast)}</span>
               </div>
+              {provaveisSum > 0 && (
+                <>
+                  <div className="flex justify-between p-2.5 bg-[#6c00ff]/10 rounded-[12px] mt-1">
+                    <span className="text-[#6c00ff] font-bold">DESPESAS PROVÁVEIS</span>
+                    <span className="text-[#6c00ff] font-bold">- R$ {formatCurrency(provaveisSum)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-dashed border-[#6c00ff]/30 font-extrabold text-sm text-[#6c00ff]">
+                    <span>PREVISÃO C/ PROVÁVEIS</span>
+                    <span>R$ {formatCurrency(forecastData.forecast - provaveisSum)}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1463,7 +1904,7 @@ export function DashboardView({
 
       {/* Delete Confirmation Overlay Modal */}
       {showDeleteConfirm && deletingLancamento && (() => {
-        const isGrouped = !!(deletingLancamento.grupoId || deletingLancamento.fixoRecorrente || deletingLancamento.parcelado);
+        const isGrouped = deletingLancamento.tipo !== 'despesa_provavel' && !!(deletingLancamento.grupoId || deletingLancamento.fixoRecorrente || deletingLancamento.parcelado);
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" id="delete-confirm-modal">
             <div className="w-full max-w-sm bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col p-6 space-y-5 text-center">
@@ -1712,6 +2153,269 @@ export function DashboardView({
           </div>
         </div>
       )}
+      {/* UPDATE PROBABLE EXPENSE VALUE MODAL */}
+      {updatingProvavelLanc && (() => {
+        const parsedInput = parseCurrencyInput(updateProvavelInput);
+        const previewTotal = updateProvavelMode === 'add'
+          ? updatingProvavelLanc.valor + (isNaN(parsedInput) ? 0 : parsedInput)
+          : (isNaN(parsedInput) ? 0 : parsedInput);
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <div className="w-full max-w-sm bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col shadow-2xl">
+              <div className="bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-4 flex justify-between items-center px-5">
+                <h3 className="text-sm font-extrabold text-[var(--text-general)]">
+                  Atualizar Valor Provável
+                </h3>
+                <button
+                  onClick={() => setUpdatingProvavelLanc(null)}
+                  className="p-1 hover:bg-[var(--bg-tertiary)] rounded-full text-[var(--text-discreto)] hover:text-[var(--text-general)] transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="bg-[var(--bg-app)] border border-[var(--bg-tertiary)] p-3.5 rounded-[16px] flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase block">Lançamento</span>
+                    <span className="text-xs font-bold text-[var(--text-general)]">{updatingProvavelLanc.descricao}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase block">Valor Atual</span>
+                    <span className="text-xs font-extrabold text-[#6c00ff]">R$ {formatCurrency(updatingProvavelLanc.valor)}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUpdateProvavelMode('add');
+                      setUpdateProvavelInput('');
+                    }}
+                    className={`py-2 px-3 rounded-[12px] text-xs font-bold border transition-all cursor-pointer ${
+                      updateProvavelMode === 'add'
+                        ? 'bg-[#6c00ff] border-[#6c00ff] text-white'
+                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    + Adicionar Valor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUpdateProvavelMode('set');
+                      setUpdateProvavelInput(formatCurrency(updatingProvavelLanc.valor));
+                    }}
+                    className={`py-2 px-3 rounded-[12px] text-xs font-bold border transition-all cursor-pointer ${
+                      updateProvavelMode === 'set'
+                        ? 'bg-[#6c00ff] border-[#6c00ff] text-white'
+                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    = Alterar Total
+                  </button>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block mb-1">
+                    {updateProvavelMode === 'add' ? 'VALOR A ADICIONAR (R$)' : 'NOVO VALOR TOTAL (R$)'}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={updateProvavelInput}
+                    onChange={(e) => setUpdateProvavelInput(formatCurrencyInput(e.target.value))}
+                    className="w-full text-2xl font-bold bg-transparent text-[var(--text-general)] focus:outline-hidden border-b border-dashed border-[#6c00ff] pb-1"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="p-3 bg-[#6c00ff]/10 border border-[#6c00ff]/25 rounded-[14px] flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#6c00ff]">Novo Total Previsto</span>
+                  <span className="text-sm font-extrabold text-[#6c00ff]">R$ {formatCurrency(previewTotal)}</span>
+                </div>
+              </div>
+
+              <div className="p-4 bg-[var(--bg-app)] border-t border-[var(--bg-tertiary)] flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setUpdatingProvavelLanc(null)}
+                  className="flex-1 py-2.5 border border-[var(--bg-tertiary)] hover:bg-[var(--bg-primary)] rounded-[14px] text-xs text-[var(--text-general)] font-bold transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmUpdateProvavel}
+                  className="flex-1 py-2.5 bg-[#6c00ff] hover:opacity-90 text-white rounded-[14px] text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                >
+                  <Check size={14} /> Salvar Valor
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* FINALIZE PROBABLE EXPENSE MODAL */}
+      {finalizingProvavelLanc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col shadow-2xl">
+            <div className="bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-4 flex justify-between items-center px-5">
+              <h3 className="text-sm font-extrabold text-[var(--text-general)]">
+                Finalizar Despesa Provável
+              </h3>
+              <button
+                onClick={() => setFinalizingProvavelLanc(null)}
+                className="p-1 hover:bg-[var(--bg-tertiary)] rounded-full text-[var(--text-discreto)] hover:text-[var(--text-general)] transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto max-h-[75vh]">
+              <div className="bg-[var(--bg-app)] border border-[var(--bg-tertiary)] p-3.5 rounded-[16px]">
+                <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase block">Confirmação de Efetivação</span>
+                <p className="text-sm font-extrabold text-[var(--text-general)] mt-0.5">{finalizingProvavelLanc.descricao}</p>
+                <p className="text-[11px] text-[var(--text-discreto)] mt-1">
+                  Confirme o valor final, a conta bancária ou cartão de crédito e o mês em que o lançamento será efetivado.
+                </p>
+                {finalizingProvavelLanc.fixar && (
+                  <p className="text-[11px] font-bold text-[#6c00ff] mt-2 flex items-center gap-1.5 bg-[#6c00ff]/10 px-2.5 py-1.5 rounded-[10px]">
+                    <Pin size={12} className="shrink-0" />
+                    <span>
+                      Fixado: será relançado em Prováveis com R$ {formatCurrency(finalizingProvavelLanc.valorOriginal ?? finalizingProvavelLanc.valor)}.
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              {/* Final Value */}
+              <div>
+                <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block mb-1">VALOR FINAL (R$)</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={finalizeValor}
+                  onChange={(e) => setFinalizeValor(formatCurrencyInput(e.target.value))}
+                  placeholder="0,00"
+                  className="w-full text-2xl font-bold bg-transparent text-[var(--text-general)] focus:outline-hidden border-b border-dashed border-[#00cc52] pb-1"
+                />
+              </div>
+
+              {/* Account vs Card */}
+              <div className="space-y-2.5">
+                <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block">
+                  CONTA BANCÁRIA OU CARTÃO DE CRÉDITO
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFinalizeTargetType('conta')}
+                    className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                      finalizeTargetType === 'conta'
+                        ? 'bg-[var(--bg-secondary)] border-[var(--bg-secondary)] text-white'
+                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    <Wallet size={14} />
+                    <span>Conta Bancária</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFinalizeTargetType('cartao')}
+                    className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                      finalizeTargetType === 'cartao'
+                        ? 'bg-[#ed793a] border-[#ed793a] text-white'
+                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                    }`}
+                  >
+                    <CreditCard size={14} />
+                    <span>Cartão de Crédito</span>
+                  </button>
+                </div>
+
+                {finalizeTargetType === 'conta' ? (
+                  <select
+                    value={finalizeContaId}
+                    onChange={(e) => setFinalizeContaId(e.target.value)}
+                    className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[14px] text-xs font-semibold text-[var(--text-general)] focus:outline-hidden"
+                  >
+                    {contas.length === 0 ? (
+                      <option value="">Nenhuma conta cadastrada</option>
+                    ) : (
+                      contas.map((c) => (
+                        <option key={c.id} value={c.id}>{c.nome}</option>
+                      ))
+                    )}
+                  </select>
+                ) : (
+                  <select
+                    value={finalizeCartaoId}
+                    onChange={(e) => setFinalizeCartaoId(e.target.value)}
+                    className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[14px] text-xs font-semibold text-[var(--text-general)] focus:outline-hidden"
+                  >
+                    {cartoes.length === 0 ? (
+                      <option value="">Nenhum cartão cadastrado</option>
+                    ) : (
+                      cartoes.map((card) => (
+                        <option key={card.id} value={card.id}>{card.nome}</option>
+                      ))
+                    )}
+                  </select>
+                )}
+              </div>
+
+              {/* Target Month/Year */}
+              <div>
+                <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block mb-1.5">
+                  MÊS DE EFETIVAÇÃO
+                </span>
+                <div className="flex items-center justify-between bg-[var(--bg-app)] border border-[var(--bg-tertiary)] p-2.5 rounded-[14px]">
+                  <button
+                    type="button"
+                    onClick={() => handleShiftFinalizeMonth('prev')}
+                    className="p-1.5 hover:bg-[var(--bg-primary)] text-[var(--text-general)] rounded-full transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="text-xs font-extrabold text-[var(--text-general)]">
+                    {getMonthNamePortuguese(finalizeMonthYear)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleShiftFinalizeMonth('next')}
+                    className="p-1.5 hover:bg-[var(--bg-primary)] text-[var(--text-general)] rounded-full transition-colors cursor-pointer"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-[var(--bg-app)] border-t border-[var(--bg-tertiary)] flex gap-3">
+              <button
+                type="button"
+                onClick={() => setFinalizingProvavelLanc(null)}
+                className="flex-1 py-2.5 border border-[var(--bg-tertiary)] hover:bg-[var(--bg-primary)] rounded-[14px] text-xs text-[var(--text-general)] font-bold transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmFinalizeProvavel}
+                className="flex-1 py-2.5 bg-[#00cc52] hover:opacity-90 text-white rounded-[14px] text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+              >
+                <CheckCircle size={14} /> Confirmar Finalização
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Floating Add Button when scrolling */}
       <AnimatePresence>
         {showFloatingButton && (
@@ -1722,9 +2426,13 @@ export function DashboardView({
             exit={{ opacity: 0, scale: 0.5, y: 20 }}
             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
             onClick={onOpenAddModal}
-            className="fixed bottom-20 md:bottom-8 right-6 md:right-8 z-40 w-14 h-14 rounded-full bg-[var(--bg-secondary)] text-white shadow-2xl shadow-[var(--bg-secondary)]/40 hover:scale-105 active:scale-95 transition-transform flex items-center justify-center cursor-pointer border-2 border-white/20"
-            title="Adicionar Lançamento"
-            aria-label="Adicionar Lançamento"
+            className={`fixed bottom-20 md:bottom-8 right-6 md:right-8 z-40 w-14 h-14 rounded-full text-white shadow-2xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer border-2 border-white/20 ${
+              activeTab === 'provaveis'
+                ? 'bg-[#6c00ff] shadow-[#6c00ff]/40'
+                : 'bg-[var(--bg-secondary)] shadow-[var(--bg-secondary)]/40'
+            }`}
+            title={activeTab === 'provaveis' ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
+            aria-label={activeTab === 'provaveis' ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
             id="floating-add-button-dashboard"
           >
             <Plus size={28} className="stroke-[2.5]" />

@@ -783,7 +783,7 @@ export function MetasView({ state, setState, currentDate }: MetasViewProps) {
           const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
           const mm = String(d.getMonth() + 1).padStart(2, '0');
           const prefix = `${d.getFullYear()}-${mm}`;
-          catGastos += state.lancamentos.filter(l => l.categoriaId === c.id && l.data.startsWith(prefix)).reduce((acc, l) => acc + l.valor, 0);
+          catGastos += state.lancamentos.filter(l => l.tipo !== 'despesa_provavel' && l.categoriaId === c.id && l.data.startsWith(prefix)).reduce((acc, l) => acc + l.valor, 0);
           count++;
         }
         return { nome: c.nome, id: c.id, avg: catGastos / count };
