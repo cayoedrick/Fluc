@@ -54,6 +54,9 @@ export interface Lancamento {
   isValorParcela?: boolean;
   fixar?: boolean; // Despesa Provável: repetir com valor original ao finalizar
   valorOriginal?: number; // Despesa Provável: valor antes das atualizações de valor
+  mesesFinalizados?: string[]; // Despesa Provável (fixada): meses YYYY-MM em que já foi finalizada
+  provavelOrigemId?: string; // Cadeia de origem da Despesa Indefinida
+  provavelMesFinalizado?: string; // Mês YYYY-MM em que o lançamento indefinido foi finalizado
   grupoId?: string;
   isShared?: boolean;
   participantes?: ParticipanteDespesa[];

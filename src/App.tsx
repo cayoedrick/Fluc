@@ -288,6 +288,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
 
     const finalTipo: 'despesa' | 'despesa_cartao' = params.targetType === 'cartao' ? 'despesa_cartao' : 'despesa';
     const nowTs = Date.now();
+    const provavelChainId = target.provavelOrigemId || target.id;
 
     const finalizedEntry: Lancamento = {
       id: `lanc-${nowTs}`,
@@ -299,6 +300,8 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       categoriaId: target.categoriaId,
       fixoRecorrente: false,
       parcelado: false,
+      provavelOrigemId: provavelChainId,
+      provavelMesFinalizado: params.monthYear,
       isShared: target.isShared,
       participantes: target.participantes,
       ...(finalTipo === 'despesa'
@@ -310,6 +313,9 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
 
     if (target.fixar) {
       const originalValor = target.valorOriginal !== undefined ? target.valorOriginal : target.valor;
+      const nextMesesFinalizados = Array.from(
+        new Set([...(target.mesesFinalizados || []), params.monthYear])
+      );
       const repeatedProvavel: Lancamento = {
         id: `lanc-prov-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
         tipo: 'despesa_provavel',
@@ -322,6 +328,8 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
         contaId: target.contaId,
         cartaoId: target.cartaoId,
         fixar: true,
+        provavelOrigemId: provavelChainId,
+        mesesFinalizados: nextMesesFinalizados,
         isShared: target.isShared,
         participantes: target.participantes
       };
@@ -397,6 +405,77 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
           return true;
         });
       }
+
+      // If any deleted transaction came from finalizing an indefinite expense,
+      // remove that month from the corresponding indefinite expense's mesesFinalizados
+      // so it resumes influencing the forecast for that month.
+      const remainingIds = new Set(filtered.map(l => l.id));
+      const deletedEntries = prev.lancamentos.filter(l => !remainingIds.has(l.id));
+
+      const monthsToClearByChain = new Map<string, Set<string>>();
+      const fallbackMonthsToClearByDesc = new Map<string, Set<string>>();
+
+      deletedEntries.forEach((del) => {
+        if (del.tipo !== 'despesa' && del.tipo !== 'despesa_cartao') return;
+        const delMonth = del.provavelMesFinalizado || (del.data ? del.data.substring(0, 7) : '');
+        if (!delMonth) return;
+
+        if (del.provavelOrigemId) {
+          const stillHasOtherForMonth = filtered.some(
+            (rem) =>
+              rem.tipo !== 'despesa_provavel' &&
+              rem.provavelOrigemId === del.provavelOrigemId &&
+              (rem.provavelMesFinalizado || (rem.data ? rem.data.substring(0, 7) : '')) === delMonth
+          );
+          if (!stillHasOtherForMonth) {
+            if (!monthsToClearByChain.has(del.provavelOrigemId)) {
+              monthsToClearByChain.set(del.provavelOrigemId, new Set());
+            }
+            monthsToClearByChain.get(del.provavelOrigemId)!.add(delMonth);
+          }
+        } else {
+          const descKey = del.descricao.trim().toLowerCase();
+          const stillHasOtherForMonth = filtered.some(
+            (rem) =>
+              (rem.tipo === 'despesa' || rem.tipo === 'despesa_cartao') &&
+              rem.descricao.trim().toLowerCase() === descKey &&
+              (rem.data ? rem.data.substring(0, 7) : '') === delMonth
+          );
+          if (!stillHasOtherForMonth) {
+            if (!fallbackMonthsToClearByDesc.has(descKey)) {
+              fallbackMonthsToClearByDesc.set(descKey, new Set());
+            }
+            fallbackMonthsToClearByDesc.get(descKey)!.add(delMonth);
+          }
+        }
+      });
+
+      if (monthsToClearByChain.size > 0 || fallbackMonthsToClearByDesc.size > 0) {
+        filtered = filtered.map((item) => {
+          if (item.tipo !== 'despesa_provavel' || !item.mesesFinalizados || item.mesesFinalizados.length === 0) {
+            return item;
+          }
+          const chainKey = item.provavelOrigemId || item.id;
+          const chainMonths = monthsToClearByChain.get(chainKey);
+          const descMonths = !item.provavelOrigemId
+            ? fallbackMonthsToClearByDesc.get(item.descricao.trim().toLowerCase())
+            : undefined;
+
+          if (!chainMonths && !descMonths) return item;
+
+          const nextMonths = item.mesesFinalizados.filter(
+            (m) => !(chainMonths?.has(m) || descMonths?.has(m))
+          );
+
+          if (nextMonths.length === item.mesesFinalizados.length) return item;
+
+          return {
+            ...item,
+            mesesFinalizados: nextMonths
+          };
+        });
+      }
+
       return {
         ...prev,
         lancamentos: filtered
@@ -917,6 +996,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
               activeTab={dashboardTab}
               onTabChange={setDashboardTab}
               totalProvaveis={getTotalProvaveisValue()}
+              getTotalProvaveisValue={getTotalProvaveisValue}
               mesesDefinidos={state.mesesDefinidos || []}
               onToggleDefinedMonth={handleToggleDefinedMonth}
               onOpenAddModal={() => setIsAddModalOpen(true)}

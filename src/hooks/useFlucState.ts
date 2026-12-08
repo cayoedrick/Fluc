@@ -490,9 +490,13 @@ export function useFlucState() {
   };
 
   // SUM OF PROBABLE EXPENSES (Despesas Prováveis)
-  const getTotalProvaveisValue = (): number => {
+  const getTotalProvaveisValue = (monthYearStr?: string): number => {
     return state.lancamentos
-      .filter((l) => l.tipo === 'despesa_provavel')
+      .filter((l) => {
+        if (l.tipo !== 'despesa_provavel') return false;
+        if (monthYearStr && l.mesesFinalizados?.includes(monthYearStr)) return false;
+        return true;
+      })
       .reduce((sum, l) => sum + l.valor, 0);
   };
 

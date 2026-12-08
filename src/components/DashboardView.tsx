@@ -47,6 +47,7 @@ interface DashboardViewProps {
   activeTab?: 'contas' | 'cartoes' | 'provaveis';
   onTabChange?: (tab: 'contas' | 'cartoes' | 'provaveis') => void;
   totalProvaveis?: number;
+  getTotalProvaveisValue?: (monthYear?: string) => number;
   mesesDefinidos?: string[];
   onToggleDefinedMonth?: (monthYear: string) => void;
   onOpenAddModal: () => void;
@@ -93,6 +94,7 @@ export function DashboardView({
   activeTab: propActiveTab,
   onTabChange,
   totalProvaveis,
+  getTotalProvaveisValue,
   mesesDefinidos = [],
   onToggleDefinedMonth,
   onOpenAddModal,
@@ -378,6 +380,11 @@ export function DashboardView({
   }, [lancamentos]);
 
   const provaveisSum = totalProvaveis ?? provavelLancamentos.reduce((sum, l) => sum + l.valor, 0);
+  const provaveisSumForMonth = getTotalProvaveisValue
+    ? getTotalProvaveisValue(currentDate)
+    : provavelLancamentos
+        .filter((l) => !l.mesesFinalizados?.includes(currentDate))
+        .reduce((sum, l) => sum + l.valor, 0);
   const isCurrentMonthDefined = mesesDefinidos.includes(currentDate);
 
   const filteredProvaveis = React.useMemo(() => {
@@ -724,6 +731,13 @@ export function DashboardView({
                 <h1 className="text-4xl font-extrabold text-[#6c00ff] mt-1 tracking-tight">
                   R$ {formatCurrency(provaveisSum)}
                 </h1>
+                {Math.abs(provaveisSumForMonth - provaveisSum) >= 0.01 && (
+                  <p className="text-[11px] font-bold text-[var(--text-discreto)] mt-1">
+                    {isCurrentMonthDefined
+                      ? 'Mês definido (sem influência na previsão)'
+                      : `Influenciando este mês: R$ ${formatCurrency(provaveisSumForMonth)}`}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4 border-t border-[var(--bg-tertiary)]/50 pt-4 mt-6">
@@ -739,9 +753,9 @@ export function DashboardView({
                     <p className={`text-sm font-bold ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
                       R$ {formatCurrency(forecastData.forecast)}
                     </p>
-                    {!isCurrentMonthDefined && provaveisSum > 0 && (
+                    {!isCurrentMonthDefined && provaveisSumForMonth > 0 && (
                       <span className="text-xs font-extrabold text-[#6c00ff]">
-                        (R$ {formatCurrency(forecastData.forecast - provaveisSum)})
+                        (R$ {formatCurrency(forecastData.forecast - provaveisSumForMonth)})
                       </span>
                     )}
                   </div>
@@ -853,6 +867,11 @@ export function DashboardView({
                             {l.fixar && (
                               <span className="bg-[#6c00ff]/15 text-[#6c00ff] px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold inline-flex items-center gap-0.5">
                                 <Pin size={8} /> Fixado
+                              </span>
+                            )}
+                            {l.mesesFinalizados?.includes(currentDate) && (
+                              <span className="bg-[#00cc52]/15 text-[#00cc52] px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold inline-flex items-center gap-0.5">
+                                <Check size={8} /> Finalizado neste mês
                               </span>
                             )}
                             {l.isShared && (
@@ -1038,12 +1057,12 @@ export function DashboardView({
                   <p className={`text-sm font-bold ${forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}`}>
                     R$ {formatCurrency(forecastData.forecast)}
                   </p>
-                  {!isCurrentMonthDefined && provaveisSum > 0 && (
+                  {!isCurrentMonthDefined && provaveisSumForMonth > 0 && (
                     <span
                       className="text-xs font-extrabold text-[#6c00ff]"
                       title="Previsão considerando Despesas Indefinidas"
                     >
-                      (R$ {formatCurrency(forecastData.forecast - provaveisSum)})
+                      (R$ {formatCurrency(forecastData.forecast - provaveisSumForMonth)})
                     </span>
                   )}
                 </div>
@@ -1607,15 +1626,15 @@ export function DashboardView({
                 <span>PREVISÃO FINAL</span>
                 <span className={forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}>R$ {formatCurrency(forecastData.forecast)}</span>
               </div>
-              {!isCurrentMonthDefined && provaveisSum > 0 && (
+              {!isCurrentMonthDefined && provaveisSumForMonth > 0 && (
                 <>
                   <div className="flex justify-between p-2.5 bg-[#6c00ff]/10 rounded-[12px] mt-1">
                     <span className="text-[#6c00ff] font-bold">DESPESAS INDEFINIDAS</span>
-                    <span className="text-[#6c00ff] font-bold">- R$ {formatCurrency(provaveisSum)}</span>
+                    <span className="text-[#6c00ff] font-bold">- R$ {formatCurrency(provaveisSumForMonth)}</span>
                   </div>
                   <div className="flex justify-between pt-2 border-t border-dashed border-[#6c00ff]/30 font-extrabold text-sm text-[#6c00ff]">
                     <span>PREVISÃO C/ INDEFINIDAS</span>
-                    <span>R$ {formatCurrency(forecastData.forecast - provaveisSum)}</span>
+                    <span>R$ {formatCurrency(forecastData.forecast - provaveisSumForMonth)}</span>
                   </div>
                 </>
               )}
