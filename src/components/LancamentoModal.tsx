@@ -325,7 +325,7 @@ export function LancamentoModal({
         <div id="modal-type-tabs" className="flex bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-1.5 text-sm font-medium gap-1.5">
           {onlyProvavel ? (
             <div className="flex-1 py-2.5 px-3 text-center rounded-[12px] bg-[#6c00ff] text-white font-bold border border-[#6c00ff] shadow-sm text-xs sm:text-sm">
-              Despesa Provável
+              Despesa Indefinida
             </div>
           ) : (
             (['receita', 'despesa', 'despesa_cartao', 'transferencia'] as LancamentoType[]).map((t) => (
@@ -465,7 +465,7 @@ export function LancamentoModal({
               )}
               {tipo === 'despesa_provavel' && (
                 <span className="inline-block px-2.5 py-1 rounded-[10px] bg-[#6c00ff]/15 text-[#6c00ff] text-[10px] font-extrabold uppercase tracking-wider">
-                  Sem Data • Provável
+                  Sem Data • Indefinida
                 </span>
               )}
             </div>

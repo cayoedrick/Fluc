@@ -205,7 +205,7 @@ export function EditLancamentoModal({
             <h3 className="text-sm font-extrabold text-[var(--text-general)]">
               {isIncome && 'Editar Receita'}
               {isExpense && 'Editar Despesa'}
-              {isProvavel && 'Editar Despesa Provável'}
+              {isProvavel && 'Editar Despesa Indefinida'}
               {isCard && 'Editar Lançamento Cartão'}
               {isTransf && 'Editar Transferência'}
               {isCofDep && 'Editar Depósito em Reserva'}
@@ -334,7 +334,7 @@ export function EditLancamentoModal({
                 )}
                 {isProvavel && (
                   <span className="inline-block px-2.5 py-1 rounded-[10px] bg-[#6c00ff]/15 text-[#6c00ff] text-[10px] font-extrabold uppercase tracking-wider">
-                    Provável
+                    Indefinida
                   </span>
                 )}
               </div>

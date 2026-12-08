@@ -1025,7 +1025,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
               isProvaveisMode ? 'bg-[#6c00ff]' : 'bg-[var(--bg-secondary)]'
             }`}
             id="mobile-bottom-fab"
-            title={isProvaveisMode ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
+            title={isProvaveisMode ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
           >
             <Plus size={20} className="stroke-[3]" />
           </button>

@@ -342,7 +342,7 @@ export function DashboardView({
 
     window.showToast?.(
       finalizingProvavelLanc.fixar
-        ? `"${finalizingProvavelLanc.descricao}" finalizada em ${getMonthNamePortuguese(finalizeMonthYear)} e relançada em Prováveis!`
+        ? `"${finalizingProvavelLanc.descricao}" finalizada em ${getMonthNamePortuguese(finalizeMonthYear)} e relançada em Indefinidas!`
         : `"${finalizingProvavelLanc.descricao}" finalizada em ${getMonthNamePortuguese(finalizeMonthYear)}!`,
       'sucesso'
     );
@@ -620,7 +620,7 @@ export function DashboardView({
             className={`flex w-10 h-10 rounded-full text-white items-center justify-center hover:opacity-90 transition-all cursor-pointer ${
               activeTab === 'provaveis' ? 'bg-[#6c00ff]' : 'bg-[var(--bg-secondary)]'
             }`}
-            title={activeTab === 'provaveis' ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
+            title={activeTab === 'provaveis' ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
             id="fab-add-launch"
           >
             <Plus size={20} className="stroke-[2.5]" />
@@ -663,7 +663,7 @@ export function DashboardView({
           }`}
         >
           <Clock size={15} />
-          <span>Prováveis</span>
+          <span>Indefinidas</span>
         </button>
       </div>
 
@@ -713,7 +713,7 @@ export function DashboardView({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-[var(--text-discreto)] uppercase tracking-widest">
-                    TOTAL EM DESPESAS PROVÁVEIS
+                    TOTAL EM DESPESAS INDEFINIDAS
                   </span>
                 </div>
                 <h1 className="text-4xl font-extrabold text-[#6c00ff] mt-1 tracking-tight">
@@ -747,7 +747,7 @@ export function DashboardView({
                     LANÇAMENTOS
                   </span>
                   <p className="text-sm font-bold text-[var(--text-general)] mt-0.5">
-                    {provavelLancamentos.length} {provavelLancamentos.length === 1 ? 'despesa provável' : 'despesas prováveis'}
+                    {provavelLancamentos.length} {provavelLancamentos.length === 1 ? 'despesa indefinida' : 'despesas indefinidas'}
                   </p>
                 </div>
               </div>
@@ -759,7 +759,7 @@ export function DashboardView({
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[var(--text-discreto)] uppercase tracking-wider">
-                  Despesas Prováveis
+                  Despesas Indefinidas
                 </h3>
                 <span className="text-xs font-semibold bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-[var(--text-discreto)]">
                   {filteredProvaveis.length} {filteredProvaveis.length === 1 ? 'item' : 'itens'}
@@ -803,8 +803,8 @@ export function DashboardView({
 
             {filteredProvaveis.length === 0 ? (
               <div className="bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] p-10 text-center text-[var(--text-discreto)]">
-                <p className="text-sm font-medium">Nenhuma despesa provável cadastrada.</p>
-                <p className="text-xs mt-1">Clique no botão "+" roxo para adicionar uma despesa provável.</p>
+                <p className="text-sm font-medium">Nenhuma despesa indefinida cadastrada.</p>
+                <p className="text-xs mt-1">Clique no botão "+" roxo para adicionar uma despesa indefinida.</p>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1005,7 +1005,7 @@ export function DashboardView({
                   {provaveisSum > 0 && (
                     <span
                       className="text-xs font-extrabold text-[#6c00ff]"
-                      title="Previsão considerando Despesas Prováveis"
+                      title="Previsão considerando Despesas Indefinidas"
                     >
                       (R$ {formatCurrency(forecastData.forecast - provaveisSum)})
                     </span>
@@ -1574,11 +1574,11 @@ export function DashboardView({
               {provaveisSum > 0 && (
                 <>
                   <div className="flex justify-between p-2.5 bg-[#6c00ff]/10 rounded-[12px] mt-1">
-                    <span className="text-[#6c00ff] font-bold">DESPESAS PROVÁVEIS</span>
+                    <span className="text-[#6c00ff] font-bold">DESPESAS INDEFINIDAS</span>
                     <span className="text-[#6c00ff] font-bold">- R$ {formatCurrency(provaveisSum)}</span>
                   </div>
                   <div className="flex justify-between pt-2 border-t border-dashed border-[#6c00ff]/30 font-extrabold text-sm text-[#6c00ff]">
-                    <span>PREVISÃO C/ PROVÁVEIS</span>
+                    <span>PREVISÃO C/ INDEFINIDAS</span>
                     <span>R$ {formatCurrency(forecastData.forecast - provaveisSum)}</span>
                   </div>
                 </>
@@ -2165,7 +2165,7 @@ export function DashboardView({
             <div className="w-full max-w-sm bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col shadow-2xl">
               <div className="bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-4 flex justify-between items-center px-5">
                 <h3 className="text-sm font-extrabold text-[var(--text-general)]">
-                  Atualizar Valor Provável
+                  Atualizar Valor Indefinido
                 </h3>
                 <button
                   onClick={() => setUpdatingProvavelLanc(null)}
@@ -2266,7 +2266,7 @@ export function DashboardView({
           <div className="w-full max-w-md bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col shadow-2xl">
             <div className="bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-4 flex justify-between items-center px-5">
               <h3 className="text-sm font-extrabold text-[var(--text-general)]">
-                Finalizar Despesa Provável
+                Finalizar Despesa Indefinida
               </h3>
               <button
                 onClick={() => setFinalizingProvavelLanc(null)}
@@ -2287,7 +2287,7 @@ export function DashboardView({
                   <p className="text-[11px] font-bold text-[#6c00ff] mt-2 flex items-center gap-1.5 bg-[#6c00ff]/10 px-2.5 py-1.5 rounded-[10px]">
                     <Pin size={12} className="shrink-0" />
                     <span>
-                      Fixado: será relançado em Prováveis com R$ {formatCurrency(finalizingProvavelLanc.valorOriginal ?? finalizingProvavelLanc.valor)}.
+                      Fixado: será relançado em Indefinidas com R$ {formatCurrency(finalizingProvavelLanc.valorOriginal ?? finalizingProvavelLanc.valor)}.
                     </span>
                   </p>
                 )}
@@ -2431,8 +2431,8 @@ export function DashboardView({
                 ? 'bg-[#6c00ff] shadow-[#6c00ff]/40'
                 : 'bg-[var(--bg-secondary)] shadow-[var(--bg-secondary)]/40'
             }`}
-            title={activeTab === 'provaveis' ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
-            aria-label={activeTab === 'provaveis' ? 'Adicionar Despesa Provável' : 'Adicionar Lançamento'}
+            title={activeTab === 'provaveis' ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
+            aria-label={activeTab === 'provaveis' ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
             id="floating-add-button-dashboard"
           >
             <Plus size={28} className="stroke-[2.5]" />
