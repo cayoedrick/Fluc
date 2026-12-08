@@ -293,7 +293,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       id: `lanc-${nowTs}`,
       tipo: finalTipo,
       valor: params.valor,
-      recebidoPagoEfetivado: true,
+      recebidoPagoEfetivado: finalTipo !== 'despesa',
       data: effectiveDate,
       descricao: target.descricao,
       categoriaId: target.categoriaId,
