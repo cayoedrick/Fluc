@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, Dispatch, SetStateAction } from 're
 import { FlucState, Conta, Cartao, Categoria, Lancamento, Cofrinho, CofrinhoHistorico } from '../types';
 import { getDefaultState } from '../data/defaults';
 import { isLancamentoParcelado, getLancamentoPrimaryDate } from '../utils/dateUtils';
+import { getProvavelEffectiveValue } from '../utils/provavel';
 
 export function useFlucState() {
   const [isOnline, setIsOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -489,7 +490,7 @@ export function useFlucState() {
     return cofrinhosWithBalances.reduce((sum, c) => sum + c.saldoAtual, 0);
   };
 
-  // SUM OF PROBABLE EXPENSES (Despesas Prováveis)
+  // SUM OF PROBABLE EXPENSES (Despesas Prováveis - líquido após reembolsos)
   const getTotalProvaveisValue = (monthYearStr?: string): number => {
     return state.lancamentos
       .filter((l) => {
@@ -497,7 +498,7 @@ export function useFlucState() {
         if (monthYearStr && l.mesesFinalizados?.includes(monthYearStr)) return false;
         return true;
       })
-      .reduce((sum, l) => sum + l.valor, 0);
+      .reduce((sum, l) => sum + getProvavelEffectiveValue(l), 0);
   };
 
   // Month-Year calculations for Receipts and Expenses (specific to selected month-year)
