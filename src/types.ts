@@ -37,11 +37,11 @@ export interface ParticipanteDespesa {
 
 export interface Lancamento {
   id: string;
-  tipo: 'receita' | 'despesa' | 'despesa_cartao' | 'transferencia' | 'retirada_cofrinho' | 'deposito_cofrinho' | 'despesa_provavel';
+  tipo: 'receita' | 'despesa' | 'despesa_cartao' | 'transferencia' | 'retirada_cofrinho' | 'deposito_cofrinho' | 'despesa_provavel' | 'receita_provavel';
   valor: number;
   recebidoPagoEfetivado: boolean; // Recebido (Receita), Pago (Despesa), Efetivado (Transferência)
   estorno?: boolean; // Estorno/Ajuste para Despesa de Cartão
-  data: string; // YYYY-MM-DD (vazio para despesa_provavel)
+  data: string; // YYYY-MM-DD (vazio para lançamentos indefinidos)
   dataCompra?: string; // YYYY-MM-DD (Data original da compra/lançamento do cartão)
   descricao: string;
   categoriaId?: string;

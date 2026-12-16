@@ -38,8 +38,10 @@ import {
   formatDisplayDate 
 } from '../utils/dateUtils';
 import {
+  isProvavelLancamento,
   getProvavelEffectiveValue,
-  getProvavelReimbursementValue
+  getProvavelReimbursementValue,
+  getProvavelBalanceDelta
 } from '../utils/provavel';
 
 interface DashboardViewProps {
@@ -248,8 +250,8 @@ export function DashboardView({
   const [transferSourceId, setTransferSourceId] = useState('');
   const [transferTargetId, setTransferTargetId] = useState('');
 
-  // Prováveis states (filter, sort, update value modal, finalize modal)
-  const [provavelFilter, setProvavelFilter] = useState<'all' | 'conta' | 'cartao'>('all');
+  // Indefinidas states (filter, sort, update value modal, finalize modal)
+  const [provavelFilter, setProvavelFilter] = useState<'all' | 'conta' | 'cartao' | 'receita' | 'despesa'>('all');
   const [provavelSortBy, setProvavelSortBy] = useState<'valor' | 'nome'>('valor');
   const [provavelSortOrder, setProvavelSortOrder] = useState<'asc' | 'desc'>('desc');
 
@@ -304,8 +306,9 @@ export function DashboardView({
   const handleOpenFinalizeProvavel = (l: Lancamento) => {
     setFinalizingProvavelLanc(l);
     setFinalizeValor(formatCurrency(l.valor));
-    const hasCard = Boolean(l.cartaoId);
-    setFinalizeTargetType(hasCard ? 'cartao' : (contas.length > 0 ? 'conta' : 'cartao'));
+    const isRecProv = l.tipo === 'receita_provavel';
+    const hasCard = !isRecProv && Boolean(l.cartaoId);
+    setFinalizeTargetType(isRecProv ? 'conta' : hasCard ? 'cartao' : (contas.length > 0 ? 'conta' : 'cartao'));
     const mainContaId = contas.find(c => c.isMain)?.id || contas[0]?.id || '';
     setFinalizeContaId(l.contaId || mainContaId);
     setFinalizeCartaoId(l.cartaoId || cartoes[0]?.id || '');
@@ -378,19 +381,39 @@ export function DashboardView({
   // Forecast data ignores account filters to always show total forecast for the card and forecast popup
   const forecastData = getForecastData(currentDate);
 
-  // Total Probable Expenses (never filtered by month)
+  // Total Probable / Indefinite Transactions (never filtered by month)
   const provavelLancamentos = React.useMemo(() => {
-    return lancamentos.filter((l) => l.tipo === 'despesa_provavel');
+    return lancamentos.filter((l) => isProvavelLancamento(l));
   }, [lancamentos]);
 
-  const provaveisGrossSum = provavelLancamentos.reduce((sum, l) => sum + l.valor, 0);
-  const provaveisSum = provaveisGrossSum;
+  const hasReceitaProvavel = React.useMemo(() => {
+    return provavelLancamentos.some((l) => l.tipo === 'receita_provavel');
+  }, [provavelLancamentos]);
+
+  const provaveisGrossExpensesAll = provavelLancamentos
+    .filter((l) => l.tipo === 'despesa_provavel')
+    .reduce((sum, l) => sum + l.valor, 0);
+  const provaveisGrossReceitasAll = provavelLancamentos
+    .filter((l) => l.tipo === 'receita_provavel')
+    .reduce((sum, l) => sum + l.valor, 0);
+  const provaveisSum = hasReceitaProvavel
+    ? Number((provaveisGrossReceitasAll - provaveisGrossExpensesAll).toFixed(2))
+    : provaveisGrossExpensesAll;
+
   const activeProvaveisForMonth = React.useMemo(() => {
     return provavelLancamentos.filter((l) => !l.mesesFinalizados?.includes(currentDate));
   }, [provavelLancamentos, currentDate]);
 
-  const provaveisGrossForMonth = React.useMemo(() => {
-    return activeProvaveisForMonth.reduce((sum, l) => sum + l.valor, 0);
+  const provaveisExpensesGrossForMonth = React.useMemo(() => {
+    return activeProvaveisForMonth
+      .filter((l) => l.tipo === 'despesa_provavel')
+      .reduce((sum, l) => sum + l.valor, 0);
+  }, [activeProvaveisForMonth]);
+
+  const provaveisReceitasGrossForMonth = React.useMemo(() => {
+    return activeProvaveisForMonth
+      .filter((l) => l.tipo === 'receita_provavel')
+      .reduce((sum, l) => sum + l.valor, 0);
   }, [activeProvaveisForMonth]);
 
   const provaveisReimbForMonth = React.useMemo(() => {
@@ -399,13 +422,15 @@ export function DashboardView({
 
   const provaveisSumForMonth = getTotalProvaveisValue
     ? getTotalProvaveisValue(currentDate)
-    : activeProvaveisForMonth.reduce((sum, l) => sum + getProvavelEffectiveValue(l), 0);
+    : activeProvaveisForMonth.reduce((sum, l) => sum - getProvavelBalanceDelta(l), 0);
   const isCurrentMonthDefined = mesesDefinidos.includes(currentDate);
 
   const filteredProvaveis = React.useMemo(() => {
     const base = provavelLancamentos.filter((l) => {
       if (provavelFilter === 'conta') return Boolean(l.contaId) && !l.cartaoId;
       if (provavelFilter === 'cartao') return Boolean(l.cartaoId);
+      if (provavelFilter === 'receita') return l.tipo === 'receita_provavel';
+      if (provavelFilter === 'despesa') return l.tipo === 'despesa_provavel';
       return true;
     });
     return [...base].sort((a, b) => {
@@ -460,9 +485,12 @@ export function DashboardView({
     reimb: dashboardExpenseProvaveisReimb
   } = React.useMemo(() => {
     if (isCurrentMonthDefined) return { net: 0, gross: 0, reimb: 0 };
-    let matching = activeProvaveisForMonth;
+    const activeExpenseProvaveis = activeProvaveisForMonth.filter(
+      (l) => l.tipo === 'despesa_provavel'
+    );
+    let matching = activeExpenseProvaveis;
     if (activeTab === 'cartoes') {
-      matching = activeProvaveisForMonth.filter((l) =>
+      matching = activeExpenseProvaveis.filter((l) =>
         selectedCartaoId === 'all' ? Boolean(l.cartaoId) : l.cartaoId === selectedCartaoId
       );
     } else if (activeTab === 'contas') {
@@ -470,7 +498,7 @@ export function DashboardView({
         const linkedCardIds = new Set(
           cartoes.filter((c) => c.contaVinculadaId === selectedContaId).map((c) => c.id)
         );
-        matching = activeProvaveisForMonth.filter(
+        matching = activeExpenseProvaveis.filter(
           (l) =>
             l.contaId === selectedContaId ||
             (l.cartaoId ? linkedCardIds.has(l.cartaoId) : false)
@@ -518,9 +546,47 @@ export function DashboardView({
     return sum;
   }, [lancamentos, currentDate, activeTab, selectedContaId, selectedCartaoId]);
 
+  const {
+    net: dashboardReceitaProvaveis,
+    gross: dashboardReceitaProvaveisGross,
+    reimb: dashboardReceitaProvaveisReimb
+  } = React.useMemo(() => {
+    if (isCurrentMonthDefined) return { net: 0, gross: 0, reimb: 0 };
+    const activeReceitaProvaveis = activeProvaveisForMonth.filter(
+      (l) => l.tipo === 'receita_provavel'
+    );
+    let matching = activeReceitaProvaveis;
+    if (activeTab === 'contas') {
+      if (selectedContaId !== 'all') {
+        matching = activeReceitaProvaveis.filter((l) => l.contaId === selectedContaId);
+      }
+    } else if (activeTab === 'cartoes') {
+      if (selectedCartaoId !== 'all') {
+        return { net: 0, gross: 0, reimb: 0 };
+      }
+    } else {
+      return { net: 0, gross: 0, reimb: 0 };
+    }
+
+    return matching.reduce(
+      (acc, l) => ({
+        net: Number((acc.net + getProvavelEffectiveValue(l)).toFixed(2)),
+        gross: Number((acc.gross + l.valor).toFixed(2)),
+        reimb: Number((acc.reimb + getProvavelReimbursementValue(l)).toFixed(2))
+      }),
+      { net: 0, gross: 0, reimb: 0 }
+    );
+  }, [
+    isCurrentMonthDefined,
+    activeProvaveisForMonth,
+    activeTab,
+    selectedContaId,
+    selectedCartaoId
+  ]);
+
   // Filtered launches inside the selected month-year
   const filteredLancamentos = lancamentos.filter((l) => {
-    if (l.tipo === 'despesa_provavel') return false;
+    if (isProvavelLancamento(l)) return false;
     if (l.tipo === 'receita' && l.isShared && !l.id.startsWith('reimb-')) return false;
 
     const inMonth = l.data.startsWith(currentDate);
@@ -690,7 +756,7 @@ export function DashboardView({
             className={`flex w-10 h-10 rounded-full text-white items-center justify-center hover:opacity-90 transition-all cursor-pointer ${
               activeTab === 'provaveis' ? 'bg-[#6c00ff]' : 'bg-[var(--bg-secondary)]'
             }`}
-            title={activeTab === 'provaveis' ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
+            title={activeTab === 'provaveis' ? 'Adicionar Lançamento Indefinido' : 'Adicionar Lançamento'}
             id="fab-add-launch"
           >
             <Plus size={20} className="stroke-[2.5]" />
@@ -774,6 +840,28 @@ export function DashboardView({
                 <CreditCard size={13} />
                 <span>Em Cartões</span>
               </button>
+              <button
+                onClick={() => setProvavelFilter('receita')}
+                className={`px-3.5 py-2 tag-flat transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                  provavelFilter === 'receita'
+                    ? 'bg-[#00a2ff] text-white'
+                    : 'bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                }`}
+              >
+                <TrendingUp size={13} />
+                <span>Receitas</span>
+              </button>
+              <button
+                onClick={() => setProvavelFilter('despesa')}
+                className={`px-3.5 py-2 tag-flat transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                  provavelFilter === 'despesa'
+                    ? 'bg-[#d03c4d] text-white'
+                    : 'bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                }`}
+              >
+                <TrendingDown size={13} />
+                <span>Despesas</span>
+              </button>
             </div>
 
             {/* MAIN PROVÁVEIS SUMMARY CARD */}
@@ -783,21 +871,37 @@ export function DashboardView({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-[var(--text-discreto)] uppercase tracking-widest">
-                    TOTAL EM DESPESAS INDEFINIDAS
+                    {hasReceitaProvavel ? 'SALDO EM LANÇAMENTOS INDEFINIDOS' : 'TOTAL EM DESPESAS INDEFINIDAS'}
                   </span>
                 </div>
                 <h1 className="text-4xl font-extrabold text-[#6c00ff] mt-1 tracking-tight">
-                  R$ {formatCurrency(provaveisSum)}
+                  {hasReceitaProvavel && provaveisSum > 0 ? '+ ' : ''}R$ {formatCurrency(provaveisSum)}
                 </h1>
-                {(isCurrentMonthDefined || Math.abs(provaveisSumForMonth - provaveisSum) >= 0.01) && (
+                {hasReceitaProvavel && (
                   <p className="text-[11px] font-bold text-[var(--text-discreto)] mt-1">
-                    {isCurrentMonthDefined
-                      ? 'Mês definido (sem influência na previsão)'
-                      : Math.abs(provaveisReimbForMonth) >= 0.01
-                        ? `Reembolsos: + R$ ${formatCurrency(provaveisReimbForMonth)} • Influenciando este mês: R$ ${formatCurrency(provaveisSumForMonth)}`
-                        : `Influenciando este mês: R$ ${formatCurrency(provaveisSumForMonth)}`}
+                    <span className="text-[#00a2ff]">+ R$ {formatCurrency(provaveisGrossReceitasAll)}</span> receitas •{' '}
+                    <span className="text-[#d03c4d]">- R$ {formatCurrency(provaveisGrossExpensesAll)}</span> despesas
                   </p>
                 )}
+                {(() => {
+                  const netImpactForMonth = hasReceitaProvavel ? -provaveisSumForMonth : provaveisSumForMonth;
+                  const differsFromSummary = Math.abs(netImpactForMonth - provaveisSum) >= 0.01;
+                  if (!isCurrentMonthDefined && !differsFromSummary && Math.abs(provaveisReimbForMonth) < 0.01) {
+                    return null;
+                  }
+                  const impactText = hasReceitaProvavel
+                    ? `Influenciando este mês: ${netImpactForMonth >= 0 ? '+' : '-'} R$ ${formatCurrency(Math.abs(netImpactForMonth))}`
+                    : `Influenciando este mês: R$ ${formatCurrency(provaveisSumForMonth)}`;
+                  return (
+                    <p className="text-[11px] font-bold text-[var(--text-discreto)] mt-1">
+                      {isCurrentMonthDefined
+                        ? 'Mês definido (sem influência na previsão)'
+                        : Math.abs(provaveisReimbForMonth) >= 0.01
+                          ? `Reembolsos: + R$ ${formatCurrency(provaveisReimbForMonth)} • ${impactText}`
+                          : impactText}
+                    </p>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-2 gap-4 border-t border-[var(--bg-tertiary)]/50 pt-4 mt-6">
@@ -826,19 +930,22 @@ export function DashboardView({
                     LANÇAMENTOS
                   </span>
                   <p className="text-sm font-bold text-[var(--text-general)] mt-0.5">
-                    {provavelLancamentos.length} {provavelLancamentos.length === 1 ? 'despesa indefinida' : 'despesas indefinidas'}
+                    {provavelLancamentos.length}{' '}
+                    {hasReceitaProvavel
+                      ? (provavelLancamentos.length === 1 ? 'lançamento indefinido' : 'lançamentos indefinidos')
+                      : (provavelLancamentos.length === 1 ? 'despesa indefinida' : 'despesas indefinidas')}
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* List of Probable Expenses */}
+          {/* List of Probable Expenses / Income */}
           <div className="space-y-3">
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[var(--text-discreto)] uppercase tracking-wider">
-                  Despesas Indefinidas
+                  Lançamentos Indefinidos
                 </h3>
                 <span className="text-xs font-semibold bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-[var(--text-discreto)]">
                   {filteredProvaveis.length} {filteredProvaveis.length === 1 ? 'item' : 'itens'}
@@ -882,24 +989,25 @@ export function DashboardView({
 
             {filteredProvaveis.length === 0 ? (
               <div className="bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] p-10 text-center text-[var(--text-discreto)]">
-                <p className="text-sm font-medium">Nenhuma despesa indefinida cadastrada.</p>
-                <p className="text-xs mt-1">Clique no botão "+" roxo para adicionar uma despesa indefinida.</p>
+                <p className="text-sm font-medium">Nenhum lançamento indefinido cadastrado.</p>
+                <p className="text-xs mt-1">Clique no botão "+" roxo para adicionar uma despesa ou receita indefinida.</p>
               </div>
             ) : (
               <div className="space-y-2.5">
                 {filteredProvaveis.map((l, idx) => {
                   const cat = categorias.find((c) => c.id === l.categoriaId);
-                  const isCardTarget = Boolean(l.cartaoId);
+                  const isRecProv = l.tipo === 'receita_provavel';
+                  const isCardTarget = !isRecProv && Boolean(l.cartaoId);
                   const targetCard = isCardTarget ? cartoes.find(cr => cr.id === l.cartaoId) : undefined;
                   const targetConta = !isCardTarget ? contas.find(c => c.id === l.contaId) : undefined;
 
                   return (
                     <div
                       key={`${l.id}-${idx}`}
-                      className="bg-[var(--bg-primary)] border border-[#6c00ff]/30 rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-transform hover:scale-[1.005]"
+                      className={`bg-[var(--bg-primary)] border ${isRecProv ? 'border-[#00a2ff]/30' : 'border-[#6c00ff]/30'} rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-transform hover:scale-[1.005]`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="p-3 rounded-[14px] bg-[#6c00ff]/20 text-[#6c00ff] shrink-0">
+                        <div className={`p-3 rounded-[14px] shrink-0 ${isRecProv ? 'bg-[#00a2ff]/20 text-[#00a2ff]' : 'bg-[#6c00ff]/20 text-[#6c00ff]'}`}>
                           <CategoryIcon name={cat?.nome} icon={cat?.icone} size={22} strokeWidth={2.3} />
                         </div>
 
@@ -924,8 +1032,13 @@ export function DashboardView({
                                   : (targetConta?.nome || 'Sem conta')}
                               </span>
                             </div>
+                            {isRecProv && (
+                              <span className="bg-[#00a2ff]/15 text-[#00a2ff] px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold">
+                                Receita
+                              </span>
+                            )}
                             {l.fixar && (
-                              <span className="bg-[#6c00ff]/15 text-[#6c00ff] px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold inline-flex items-center gap-0.5">
+                              <span className={`${isRecProv ? 'bg-[#00a2ff]/15 text-[#00a2ff]' : 'bg-[#6c00ff]/15 text-[#6c00ff]'} px-1.5 py-0.5 rounded-[4px] uppercase text-[8px] font-bold inline-flex items-center gap-0.5`}>
                                 <Pin size={8} /> Fixado
                               </span>
                             )}
@@ -943,12 +1056,12 @@ export function DashboardView({
 
                       <div className="flex items-center justify-between sm:flex-col sm:items-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--bg-tertiary)]/50">
                         <div className="sm:text-right">
-                          <p className="text-sm font-extrabold whitespace-nowrap text-[#6c00ff]">
-                            - R$ {formatCurrency(l.valor)}
+                          <p className={`text-sm font-extrabold whitespace-nowrap ${isRecProv ? 'text-[#00a2ff]' : 'text-[#6c00ff]'}`}>
+                            {isRecProv ? '+' : '-'} R$ {formatCurrency(l.valor)}
                           </p>
                           {l.isShared && Math.abs(getProvavelReimbursementValue(l)) >= 0.01 && (
                             <p className="text-[10px] font-bold text-[#ff006c] whitespace-nowrap">
-                              Reembolso: + R$ {formatCurrency(getProvavelReimbursementValue(l))} • Líq: R$ {formatCurrency(getProvavelEffectiveValue(l))}
+                              Reembolso: + R$ {formatCurrency(getProvavelReimbursementValue(l))} • {isRecProv ? 'Total' : 'Líq'}: R$ {formatCurrency(getProvavelEffectiveValue(l))}
                             </p>
                           )}
                           {l.fixar && l.valorOriginal !== undefined && Math.abs(l.valorOriginal - l.valor) >= 0.01 && (
@@ -962,7 +1075,11 @@ export function DashboardView({
                           <button
                             type="button"
                             onClick={() => handleOpenUpdateProvavel(l)}
-                            className="px-2.5 py-1.5 bg-[#6c00ff]/15 hover:bg-[#6c00ff]/25 text-[#6c00ff] rounded-[10px] border border-[#6c00ff]/30 text-[10px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
+                            className={`px-2.5 py-1.5 rounded-[10px] border text-[10px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer ${
+                              isRecProv
+                                ? 'bg-[#00a2ff]/15 hover:bg-[#00a2ff]/25 text-[#00a2ff] border-[#00a2ff]/30'
+                                : 'bg-[#6c00ff]/15 hover:bg-[#6c00ff]/25 text-[#6c00ff] border-[#6c00ff]/30'
+                            }`}
                             title="Atualizar ou adicionar valor"
                           >
                             <PlusCircle size={12} />
@@ -1277,9 +1394,19 @@ export function DashboardView({
               <span className="text-[9px] sm:text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block truncate">RECEITAS</span>
               <HelpCircle size={10} className="text-[var(--text-discreto)] shrink-0" />
             </div>
-            <p className="text-sm xs:text-base sm:text-lg font-extrabold text-[#00cc52] tracking-tight truncate" title={formatCurrency(dashboardTotalReceitas)}>
-              R$ {formatCurrency(dashboardTotalReceitas)}
-            </p>
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <p className="text-sm xs:text-base sm:text-lg font-extrabold text-[#00cc52] tracking-tight truncate" title={formatCurrency(dashboardTotalReceitas)}>
+                R$ {formatCurrency(dashboardTotalReceitas)}
+              </p>
+              {!isCurrentMonthDefined && Math.abs(dashboardReceitaProvaveis) >= 0.01 && (
+                <span
+                  className="text-xs font-extrabold text-[#6c00ff] whitespace-nowrap"
+                  title="Total de receitas considerando Receitas Indefinidas"
+                >
+                  (R$ {formatCurrency(dashboardTotalReceitas + dashboardReceitaProvaveis)})
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1701,12 +1828,20 @@ export function DashboardView({
                 <span>PREVISÃO FINAL</span>
                 <span className={forecastData.forecast > 0 ? 'text-[#00cc52]' : forecastData.forecast < 0 ? 'text-[#d03c4d]' : 'text-[var(--text-general)]'}>R$ {formatCurrency(forecastData.forecast)}</span>
               </div>
-              {!isCurrentMonthDefined && (Math.abs(provaveisGrossForMonth) >= 0.01 || Math.abs(provaveisSumForMonth) >= 0.01) && (
+              {!isCurrentMonthDefined && (Math.abs(provaveisExpensesGrossForMonth) >= 0.01 || Math.abs(provaveisReceitasGrossForMonth) >= 0.01 || Math.abs(provaveisSumForMonth) >= 0.01) && (
                 <>
-                  <div className="flex justify-between p-2.5 bg-[#6c00ff]/10 rounded-[12px] mt-1">
-                    <span className="text-[#6c00ff] font-bold">DESPESAS INDEFINIDAS</span>
-                    <span className="text-[#6c00ff] font-bold">- R$ {formatCurrency(provaveisGrossForMonth)}</span>
-                  </div>
+                  {Math.abs(provaveisReceitasGrossForMonth) >= 0.01 && (
+                    <div className="flex justify-between p-2.5 bg-[#00a2ff]/10 rounded-[12px] mt-1">
+                      <span className="text-[#00a2ff] font-bold">RECEITAS INDEFINIDAS</span>
+                      <span className="text-[#00a2ff] font-bold">+ R$ {formatCurrency(provaveisReceitasGrossForMonth)}</span>
+                    </div>
+                  )}
+                  {Math.abs(provaveisExpensesGrossForMonth) >= 0.01 && (
+                    <div className="flex justify-between p-2.5 bg-[#6c00ff]/10 rounded-[12px] mt-1">
+                      <span className="text-[#6c00ff] font-bold">DESPESAS INDEFINIDAS</span>
+                      <span className="text-[#6c00ff] font-bold">- R$ {formatCurrency(provaveisExpensesGrossForMonth)}</span>
+                    </div>
+                  )}
                   {Math.abs(provaveisReimbForMonth) >= 0.01 && (
                     <div className="flex justify-between p-2.5 bg-[#ff006c]/10 rounded-[12px]">
                       <span className="text-[#ff006c] font-bold">REEMBOLSOS INDEFINIDOS</span>
@@ -2009,12 +2144,39 @@ export function DashboardView({
                 </p>
               </div>
 
+              {/* Receitas Indefinidas */}
+              {!isCurrentMonthDefined && Math.abs(dashboardReceitaProvaveis) >= 0.01 && (
+                <div className="p-3.5 bg-[#00a2ff]/5 border border-[#00a2ff]/30 rounded-[16px] space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-[#00a2ff]">Receitas Indefinidas</span>
+                    <span className="text-xs font-extrabold text-[#00a2ff]">
+                      R$ {formatCurrency(dashboardReceitaProvaveis)}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-[var(--text-discreto)]">
+                    {Math.abs(dashboardReceitaProvaveisReimb) >= 0.01
+                      ? `Bruto: R$ ${formatCurrency(dashboardReceitaProvaveisGross)} • Reembolsos compartilhados: + R$ ${formatCurrency(dashboardReceitaProvaveisReimb)} (já somados).`
+                      : 'Soma das receitas indefinidas que ainda influenciam este período.'}
+                  </p>
+                </div>
+              )}
+
               {/* Total Geral */}
-              <div className="p-4 bg-[var(--bg-tertiary)]/30 border border-[var(--bg-tertiary)] rounded-[16px] flex justify-between items-center">
+              <div className="p-4 bg-[var(--bg-tertiary)]/30 border border-[var(--bg-tertiary)] rounded-[16px] flex justify-between items-center gap-2">
                 <span className="text-xs font-extrabold text-[var(--text-general)]">Total de Entradas</span>
-                <span className="text-sm font-extrabold text-[#00cc52]">
-                  R$ {formatCurrency(dashboardTotalReceitas)}
-                </span>
+                <div className="flex flex-wrap items-baseline justify-end gap-1.5">
+                  <span className="text-sm font-extrabold text-[#00cc52]">
+                    R$ {formatCurrency(dashboardTotalReceitas)}
+                  </span>
+                  {!isCurrentMonthDefined && Math.abs(dashboardReceitaProvaveis) >= 0.01 && (
+                    <span
+                      className="text-xs font-extrabold text-[#6c00ff]"
+                      title="Total de receitas considerando Receitas Indefinidas"
+                    >
+                      (R$ {formatCurrency(dashboardTotalReceitas + dashboardReceitaProvaveis)})
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -2067,7 +2229,7 @@ export function DashboardView({
 
       {/* Delete Confirmation Overlay Modal */}
       {showDeleteConfirm && deletingLancamento && (() => {
-        const isGrouped = deletingLancamento.tipo !== 'despesa_provavel' && !!(deletingLancamento.grupoId || deletingLancamento.fixoRecorrente || deletingLancamento.parcelado);
+        const isGrouped = !isProvavelLancamento(deletingLancamento) && !!(deletingLancamento.grupoId || deletingLancamento.fixoRecorrente || deletingLancamento.parcelado);
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" id="delete-confirm-modal">
             <div className="w-full max-w-sm bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col p-6 space-y-5 text-center">
@@ -2318,6 +2480,7 @@ export function DashboardView({
       )}
       {/* UPDATE PROBABLE EXPENSE VALUE MODAL */}
       {updatingProvavelLanc && (() => {
+        const isUpdatingReceita = updatingProvavelLanc.tipo === 'receita_provavel';
         const parsedInput = parseCurrencyInput(updateProvavelInput);
         const previewTotal = updateProvavelMode === 'add'
           ? updatingProvavelLanc.valor + (isNaN(parsedInput) ? 0 : parsedInput)
@@ -2346,7 +2509,7 @@ export function DashboardView({
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase block">Valor Atual</span>
-                    <span className="text-xs font-extrabold text-[#6c00ff]">R$ {formatCurrency(updatingProvavelLanc.valor)}</span>
+                    <span className={`text-xs font-extrabold ${isUpdatingReceita ? 'text-[#00a2ff]' : 'text-[#6c00ff]'}`}>R$ {formatCurrency(updatingProvavelLanc.valor)}</span>
                   </div>
                 </div>
 
@@ -2359,7 +2522,7 @@ export function DashboardView({
                     }}
                     className={`py-2 px-3 rounded-[12px] text-xs font-bold border transition-all cursor-pointer ${
                       updateProvavelMode === 'add'
-                        ? 'bg-[#6c00ff] border-[#6c00ff] text-white'
+                        ? (isUpdatingReceita ? 'bg-[#00a2ff] border-[#00a2ff] text-white' : 'bg-[#6c00ff] border-[#6c00ff] text-white')
                         : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
                     }`}
                   >
@@ -2373,7 +2536,7 @@ export function DashboardView({
                     }}
                     className={`py-2 px-3 rounded-[12px] text-xs font-bold border transition-all cursor-pointer ${
                       updateProvavelMode === 'set'
-                        ? 'bg-[#6c00ff] border-[#6c00ff] text-white'
+                        ? (isUpdatingReceita ? 'bg-[#00a2ff] border-[#00a2ff] text-white' : 'bg-[#6c00ff] border-[#6c00ff] text-white')
                         : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
                     }`}
                   >
@@ -2391,14 +2554,16 @@ export function DashboardView({
                     placeholder="0,00"
                     value={updateProvavelInput}
                     onChange={(e) => setUpdateProvavelInput(formatCurrencyInput(e.target.value))}
-                    className="w-full text-2xl font-bold bg-transparent text-[var(--text-general)] focus:outline-hidden border-b border-dashed border-[#6c00ff] pb-1"
+                    className={`w-full text-2xl font-bold bg-transparent text-[var(--text-general)] focus:outline-hidden border-b border-dashed ${isUpdatingReceita ? 'border-[#00a2ff]' : 'border-[#6c00ff]'} pb-1`}
                     autoFocus
                   />
                 </div>
 
-                <div className="p-3 bg-[#6c00ff]/10 border border-[#6c00ff]/25 rounded-[14px] flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#6c00ff]">Novo Total Previsto</span>
-                  <span className="text-sm font-extrabold text-[#6c00ff]">R$ {formatCurrency(previewTotal)}</span>
+                <div className={`p-3 rounded-[14px] flex items-center justify-between border ${
+                  isUpdatingReceita ? 'bg-[#00a2ff]/10 border-[#00a2ff]/25' : 'bg-[#6c00ff]/10 border-[#6c00ff]/25'
+                }`}>
+                  <span className={`text-xs font-bold ${isUpdatingReceita ? 'text-[#00a2ff]' : 'text-[#6c00ff]'}`}>Novo Total Previsto</span>
+                  <span className={`text-sm font-extrabold ${isUpdatingReceita ? 'text-[#00a2ff]' : 'text-[#6c00ff]'}`}>R$ {formatCurrency(previewTotal)}</span>
                 </div>
               </div>
 
@@ -2413,7 +2578,7 @@ export function DashboardView({
                 <button
                   type="button"
                   onClick={handleConfirmUpdateProvavel}
-                  className="flex-1 py-2.5 bg-[#6c00ff] hover:opacity-90 text-white rounded-[14px] text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                  className={`flex-1 py-2.5 ${isUpdatingReceita ? 'bg-[#00a2ff]' : 'bg-[#6c00ff]'} hover:opacity-90 text-white rounded-[14px] text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer`}
                 >
                   <Check size={14} /> Salvar Valor
                 </button>
@@ -2423,13 +2588,15 @@ export function DashboardView({
         );
       })()}
 
-      {/* FINALIZE PROBABLE EXPENSE MODAL */}
-      {finalizingProvavelLanc && (
+      {/* FINALIZE PROBABLE EXPENSE / INCOME MODAL */}
+      {finalizingProvavelLanc && (() => {
+        const isFinalizingReceita = finalizingProvavelLanc.tipo === 'receita_provavel';
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="w-full max-w-md bg-[var(--bg-primary)] border border-[var(--bg-tertiary)] rounded-[24px] overflow-hidden flex flex-col shadow-2xl">
             <div className="bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-4 flex justify-between items-center px-5">
               <h3 className="text-sm font-extrabold text-[var(--text-general)]">
-                Finalizar Despesa Indefinida
+                {isFinalizingReceita ? 'Finalizar Receita Indefinida' : 'Finalizar Despesa Indefinida'}
               </h3>
               <button
                 onClick={() => setFinalizingProvavelLanc(null)}
@@ -2444,10 +2611,14 @@ export function DashboardView({
                 <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase block">Confirmação de Efetivação</span>
                 <p className="text-sm font-extrabold text-[var(--text-general)] mt-0.5">{finalizingProvavelLanc.descricao}</p>
                 <p className="text-[11px] text-[var(--text-discreto)] mt-1">
-                  Confirme o valor final, a conta bancária ou cartão de crédito e o mês em que o lançamento será efetivado.
+                  {isFinalizingReceita
+                    ? 'Confirme o valor final, a conta bancária e o mês em que a receita será efetivada.'
+                    : 'Confirme o valor final, a conta bancária ou cartão de crédito e o mês em que o lançamento será efetivado.'}
                 </p>
                 {finalizingProvavelLanc.fixar && (
-                  <p className="text-[11px] font-bold text-[#6c00ff] mt-2 flex items-center gap-1.5 bg-[#6c00ff]/10 px-2.5 py-1.5 rounded-[10px]">
+                  <p className={`text-[11px] font-bold mt-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] ${
+                    isFinalizingReceita ? 'text-[#00a2ff] bg-[#00a2ff]/10' : 'text-[#6c00ff] bg-[#6c00ff]/10'
+                  }`}>
                     <Pin size={12} className="shrink-0" />
                     <span>
                       Fixado: será relançado em Indefinidas com R$ {formatCurrency(finalizingProvavelLanc.valorOriginal ?? finalizingProvavelLanc.valor)}.
@@ -2465,43 +2636,18 @@ export function DashboardView({
                   value={finalizeValor}
                   onChange={(e) => setFinalizeValor(formatCurrencyInput(e.target.value))}
                   placeholder="0,00"
-                  className="w-full text-2xl font-bold bg-transparent text-[var(--text-general)] focus:outline-hidden border-b border-dashed border-[#00cc52] pb-1"
+                  className={`w-full text-2xl font-bold bg-transparent text-[var(--text-general)] focus:outline-hidden border-b border-dashed pb-1 ${
+                    isFinalizingReceita ? 'border-[#00a2ff]' : 'border-[#00cc52]'
+                  }`}
                 />
               </div>
 
               {/* Account vs Card */}
-              <div className="space-y-2.5">
-                <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block">
-                  CONTA BANCÁRIA OU CARTÃO DE CRÉDITO
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFinalizeTargetType('conta')}
-                    className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-                      finalizeTargetType === 'conta'
-                        ? 'bg-[var(--bg-secondary)] border-[var(--bg-secondary)] text-white'
-                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
-                    }`}
-                  >
-                    <Wallet size={14} />
-                    <span>Conta Bancária</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFinalizeTargetType('cartao')}
-                    className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-                      finalizeTargetType === 'cartao'
-                        ? 'bg-[#ed793a] border-[#ed793a] text-white'
-                        : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
-                    }`}
-                  >
-                    <CreditCard size={14} />
-                    <span>Cartão de Crédito</span>
-                  </button>
-                </div>
-
-                {finalizeTargetType === 'conta' ? (
+              {isFinalizingReceita ? (
+                <div className="space-y-2">
+                  <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block">
+                    CONTA BANCÁRIA DE DESTINO
+                  </span>
                   <select
                     value={finalizeContaId}
                     onChange={(e) => setFinalizeContaId(e.target.value)}
@@ -2515,22 +2661,70 @@ export function DashboardView({
                       ))
                     )}
                   </select>
-                ) : (
-                  <select
-                    value={finalizeCartaoId}
-                    onChange={(e) => setFinalizeCartaoId(e.target.value)}
-                    className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[14px] text-xs font-semibold text-[var(--text-general)] focus:outline-hidden"
-                  >
-                    {cartoes.length === 0 ? (
-                      <option value="">Nenhum cartão cadastrado</option>
-                    ) : (
-                      cartoes.map((card) => (
-                        <option key={card.id} value={card.id}>{card.nome}</option>
-                      ))
-                    )}
-                  </select>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <span className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block">
+                    CONTA BANCÁRIA OU CARTÃO DE CRÉDITO
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFinalizeTargetType('conta')}
+                      className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                        finalizeTargetType === 'conta'
+                          ? 'bg-[var(--bg-secondary)] border-[var(--bg-secondary)] text-white'
+                          : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                      }`}
+                    >
+                      <Wallet size={14} />
+                      <span>Conta Bancária</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFinalizeTargetType('cartao')}
+                      className={`py-2 px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                        finalizeTargetType === 'cartao'
+                          ? 'bg-[#ed793a] border-[#ed793a] text-white'
+                          : 'bg-[var(--bg-app)] border-[var(--bg-tertiary)] text-[var(--text-discreto)] hover:text-[var(--text-general)]'
+                      }`}
+                    >
+                      <CreditCard size={14} />
+                      <span>Cartão de Crédito</span>
+                    </button>
+                  </div>
+
+                  {finalizeTargetType === 'conta' ? (
+                    <select
+                      value={finalizeContaId}
+                      onChange={(e) => setFinalizeContaId(e.target.value)}
+                      className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[14px] text-xs font-semibold text-[var(--text-general)] focus:outline-hidden"
+                    >
+                      {contas.length === 0 ? (
+                        <option value="">Nenhuma conta cadastrada</option>
+                      ) : (
+                        contas.map((c) => (
+                          <option key={c.id} value={c.id}>{c.nome}</option>
+                        ))
+                      )}
+                    </select>
+                  ) : (
+                    <select
+                      value={finalizeCartaoId}
+                      onChange={(e) => setFinalizeCartaoId(e.target.value)}
+                      className="w-full py-2.5 px-4 bg-[var(--bg-app)] border border-[var(--bg-tertiary)] rounded-[14px] text-xs font-semibold text-[var(--text-general)] focus:outline-hidden"
+                    >
+                      {cartoes.length === 0 ? (
+                        <option value="">Nenhum cartão cadastrado</option>
+                      ) : (
+                        cartoes.map((card) => (
+                          <option key={card.id} value={card.id}>{card.nome}</option>
+                        ))
+                      )}
+                    </select>
+                  )}
+                </div>
+              )}
 
               {/* Target Month/Year */}
               <div>
@@ -2570,14 +2764,15 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={handleConfirmFinalizeProvavel}
-                className="flex-1 py-2.5 bg-[#00cc52] hover:opacity-90 text-white rounded-[14px] text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                className={`flex-1 py-2.5 ${isFinalizingReceita ? 'bg-[#00a2ff]' : 'bg-[#00cc52]'} hover:opacity-90 text-white rounded-[14px] text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer`}
               >
                 <CheckCircle size={14} /> Confirmar Finalização
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Floating Add Button when scrolling */}
       <AnimatePresence>
@@ -2594,8 +2789,8 @@ export function DashboardView({
                 ? 'bg-[#6c00ff] shadow-[#6c00ff]/40'
                 : 'bg-[var(--bg-secondary)] shadow-[var(--bg-secondary)]/40'
             }`}
-            title={activeTab === 'provaveis' ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
-            aria-label={activeTab === 'provaveis' ? 'Adicionar Despesa Indefinida' : 'Adicionar Lançamento'}
+            title={activeTab === 'provaveis' ? 'Adicionar Lançamento Indefinido' : 'Adicionar Lançamento'}
+            aria-label={activeTab === 'provaveis' ? 'Adicionar Lançamento Indefinido' : 'Adicionar Lançamento'}
             id="floating-add-button-dashboard"
           >
             <Plus size={28} className="stroke-[2.5]" />

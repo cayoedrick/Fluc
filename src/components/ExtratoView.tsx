@@ -34,6 +34,7 @@ import {
   getLancamentoSortDate, 
   formatDisplayDate 
 } from '../utils/dateUtils';
+import { isProvavelLancamento } from '../utils/provavel';
 
 interface ExtratoViewProps {
   contas: Conta[];
@@ -240,8 +241,8 @@ export function ExtratoView({
 
   // Filter calculations & stats
   const filteredLancamentos = lancamentos.filter((l) => {
-    // Despesas prováveis aparecem apenas na aba Prováveis da Dashboard
-    if (l.tipo === 'despesa_provavel') return false;
+    // Lançamentos indefinidos aparecem apenas na aba Indefinidas da Dashboard
+    if (isProvavelLancamento(l)) return false;
 
     // Hide parent shared reimbursement receitas from main list (only show participant reimbursement entries)
     if (l.tipo === 'receita' && l.isShared && !l.id.startsWith('reimb-')) return false;

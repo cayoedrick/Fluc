@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useFlucState } from './hooks/useFlucState';
+import { isProvavelLancamento } from './utils/provavel';
 import { ViewType, Lancamento, Conta, Cartao, Categoria, Cofrinho, CofrinhoHistorico } from './types';
 import { SyncProvider, useSyncContext } from './context/SyncContext';
 import { Navigation } from './components/Navigation';
@@ -262,7 +263,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
     }
   };
 
-  // Finalize a probable expense into a real conta or cartao expense in the selected month
+  // Finalize a probable expense/income into a real conta or cartao transaction in the selected month
   const handleFinalizeProvavelLancamento = (
     id: string,
     params: {
@@ -273,7 +274,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       monthYear: string;
     }
   ) => {
-    const target = state.lancamentos.find(l => l.id === id && l.tipo === 'despesa_provavel');
+    const target = state.lancamentos.find(l => l.id === id && isProvavelLancamento(l));
     if (!target) return;
 
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -286,7 +287,12 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       ? `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
       : `${params.monthYear}-${pad(effectiveDay)}`;
 
-    const finalTipo: 'despesa' | 'despesa_cartao' = params.targetType === 'cartao' ? 'despesa_cartao' : 'despesa';
+    const isReceitaProvavel = target.tipo === 'receita_provavel';
+    const finalTipo: 'receita' | 'despesa' | 'despesa_cartao' = isReceitaProvavel
+      ? 'receita'
+      : params.targetType === 'cartao'
+      ? 'despesa_cartao'
+      : 'despesa';
     const nowTs = Date.now();
     const provavelChainId = target.provavelOrigemId || target.id;
 
@@ -294,7 +300,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       id: `lanc-${nowTs}`,
       tipo: finalTipo,
       valor: params.valor,
-      recebidoPagoEfetivado: finalTipo !== 'despesa',
+      recebidoPagoEfetivado: finalTipo === 'despesa_cartao',
       data: effectiveDate,
       descricao: target.descricao,
       categoriaId: target.categoriaId,
@@ -304,9 +310,9 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       provavelMesFinalizado: params.monthYear,
       isShared: target.isShared,
       participantes: target.participantes,
-      ...(finalTipo === 'despesa'
-        ? { contaId: params.contaId }
-        : { cartaoId: params.cartaoId, dataCompra: effectiveDate })
+      ...(finalTipo === 'despesa_cartao'
+        ? { cartaoId: params.cartaoId, dataCompra: effectiveDate }
+        : { contaId: params.contaId })
     };
 
     const nextEntries: Lancamento[] = [finalizedEntry];
@@ -318,7 +324,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       );
       const repeatedProvavel: Lancamento = {
         id: `lanc-prov-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
-        tipo: 'despesa_provavel',
+        tipo: target.tipo,
         valor: originalValor,
         valorOriginal: originalValor,
         recebidoPagoEfetivado: false,
@@ -416,14 +422,14 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
       const fallbackMonthsToClearByDesc = new Map<string, Set<string>>();
 
       deletedEntries.forEach((del) => {
-        if (del.tipo !== 'despesa' && del.tipo !== 'despesa_cartao') return;
+        if (del.tipo !== 'despesa' && del.tipo !== 'despesa_cartao' && del.tipo !== 'receita') return;
         const delMonth = del.provavelMesFinalizado || (del.data ? del.data.substring(0, 7) : '');
         if (!delMonth) return;
 
         if (del.provavelOrigemId) {
           const stillHasOtherForMonth = filtered.some(
             (rem) =>
-              rem.tipo !== 'despesa_provavel' &&
+              !isProvavelLancamento(rem) &&
               rem.provavelOrigemId === del.provavelOrigemId &&
               (rem.provavelMesFinalizado || (rem.data ? rem.data.substring(0, 7) : '')) === delMonth
           );
@@ -437,7 +443,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
           const descKey = del.descricao.trim().toLowerCase();
           const stillHasOtherForMonth = filtered.some(
             (rem) =>
-              (rem.tipo === 'despesa' || rem.tipo === 'despesa_cartao') &&
+              (rem.tipo === 'despesa' || rem.tipo === 'despesa_cartao' || rem.tipo === 'receita') &&
               rem.descricao.trim().toLowerCase() === descKey &&
               (rem.data ? rem.data.substring(0, 7) : '') === delMonth
           );
@@ -452,7 +458,7 @@ function AppContent({ fluc }: { fluc: ReturnType<typeof useFlucState> }) {
 
       if (monthsToClearByChain.size > 0 || fallbackMonthsToClearByDesc.size > 0) {
         filtered = filtered.map((item) => {
-          if (item.tipo !== 'despesa_provavel' || !item.mesesFinalizados || item.mesesFinalizados.length === 0) {
+          if (!isProvavelLancamento(item) || !item.mesesFinalizados || item.mesesFinalizados.length === 0) {
             return item;
           }
           const chainKey = item.provavelOrigemId || item.id;

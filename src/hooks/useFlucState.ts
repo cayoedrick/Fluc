@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, Dispatch, SetStateAction } from 're
 import { FlucState, Conta, Cartao, Categoria, Lancamento, Cofrinho, CofrinhoHistorico } from '../types';
 import { getDefaultState } from '../data/defaults';
 import { isLancamentoParcelado, getLancamentoPrimaryDate } from '../utils/dateUtils';
-import { getProvavelEffectiveValue } from '../utils/provavel';
+import { isProvavelLancamento, getProvavelBalanceDelta } from '../utils/provavel';
 
 export function useFlucState() {
   const [isOnline, setIsOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -95,7 +95,7 @@ export function useFlucState() {
     const sharesMap = new Map<string, { total: number, count: number, descriptions: string[], date: string }>();
     
     uniqueBaseLancamentos.forEach(l => {
-      if (l.tipo === 'despesa_provavel') return;
+      if (isProvavelLancamento(l)) return;
       if (l.isShared && l.participantes && l.participantes.length > 0 && l.data) {
         const monthYear = l.data.substring(0, 7); // YYYY-MM
         
@@ -380,7 +380,7 @@ export function useFlucState() {
     let balance = conta.saldoInicial;
 
     state.lancamentos.forEach((l) => {
-      if (l.tipo === 'despesa_provavel') return;
+      if (isProvavelLancamento(l)) return;
       if (upToDate && l.data > upToDate) return;
 
       if ((l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') && l.contaId === contaId && l.recebidoPagoEfetivado) {
@@ -490,15 +490,15 @@ export function useFlucState() {
     return cofrinhosWithBalances.reduce((sum, c) => sum + c.saldoAtual, 0);
   };
 
-  // SUM OF PROBABLE EXPENSES (Despesas Prováveis - líquido após reembolsos)
+  // SUM OF PROBABLE TRANSACTIONS (net outflow: despesas - receitas)
   const getTotalProvaveisValue = (monthYearStr?: string): number => {
     return state.lancamentos
       .filter((l) => {
-        if (l.tipo !== 'despesa_provavel') return false;
+        if (!isProvavelLancamento(l)) return false;
         if (monthYearStr && l.mesesFinalizados?.includes(monthYearStr)) return false;
         return true;
       })
-      .reduce((sum, l) => sum + getProvavelEffectiveValue(l), 0);
+      .reduce((sum, l) => sum - getProvavelBalanceDelta(l), 0);
   };
 
   // Month-Year calculations for Receipts and Expenses (specific to selected month-year)
@@ -507,7 +507,7 @@ export function useFlucState() {
     let despesas = 0;
 
     state.lancamentos.forEach((l) => {
-      if (l.tipo === 'despesa_provavel') return;
+      if (isProvavelLancamento(l)) return;
       if (!isDateInMonthYear(l.data, monthYearStr)) return;
       if (l.tipo === 'receita' && l.isShared && !l.id.startsWith('reimb-')) return;
 
@@ -569,7 +569,7 @@ export function useFlucState() {
     if (conta) balance = conta.saldoInicial;
 
     state.lancamentos.forEach((l) => {
-      if (l.tipo === 'despesa_provavel') return;
+      if (isProvavelLancamento(l)) return;
       if (l.data < currentMonthStart && l.recebidoPagoEfetivado) {
         if ((l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') && l.contaId === accountId) {
           balance += l.valor;
@@ -593,7 +593,7 @@ export function useFlucState() {
     let balance = getSaldoMesAnterior(monthYearStr, accountId);
 
     state.lancamentos.forEach((l) => {
-      if (l.tipo === 'despesa_provavel') return;
+      if (isProvavelLancamento(l)) return;
       if (l.data.startsWith(monthYearStr) && l.recebidoPagoEfetivado) {
         if ((l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') && l.contaId === accountId) {
           balance += l.valor;
@@ -619,7 +619,7 @@ export function useFlucState() {
     let despesasPendentes = 0;
 
     state.lancamentos.forEach((l) => {
-      if (l.tipo === 'despesa_provavel') return;
+      if (isProvavelLancamento(l)) return;
       if (!isDateInMonthYear(l.data, monthYearStr)) return;
 
       if (l.tipo === 'receita' || l.tipo === 'retirada_cofrinho') {

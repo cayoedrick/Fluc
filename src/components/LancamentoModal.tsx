@@ -16,7 +16,7 @@ interface LancamentoModalProps {
   onlyProvavel?: boolean;
 }
 
-type LancamentoType = 'receita' | 'despesa' | 'despesa_cartao' | 'transferencia' | 'despesa_provavel';
+type LancamentoType = 'receita' | 'despesa' | 'despesa_cartao' | 'transferencia' | 'despesa_provavel' | 'receita_provavel';
 
 export function LancamentoModal({
   isOpen,
@@ -59,18 +59,24 @@ export function LancamentoModal({
   // Categories filtered by type
   const filteredCategorias = categorias;
 
+  const isProvavel = tipo === 'despesa_provavel' || tipo === 'receita_provavel';
+
   // Default selections when modal type shifts
   const handleTipoChange = (newTipo: LancamentoType) => {
     setTipo(newTipo);
     // Reset secondary flags to logical defaults
-    setRecebidoPagoEfetivado(true);
+    setRecebidoPagoEfetivado(newTipo === 'despesa_provavel' || newTipo === 'receita_provavel' ? false : true);
     setEstorno(false);
     setFixoRecorrente(false);
     setParcelado(false);
     setFixar(false);
 
-    // Auto select first category
-    if (categorias.length > 0 && !categoriaId) {
+    // Auto select category matching new type when possible
+    const targetCatType = newTipo === 'receita' || newTipo === 'receita_provavel' ? 'receita' : 'despesa';
+    const matchingCats = categorias.filter(c => c.tipo === targetCatType);
+    if (matchingCats.length > 0) {
+      setCategoriaId(matchingCats[0].id);
+    } else if (categorias.length > 0 && !categoriaId) {
       setCategoriaId(categorias[0].id);
     }
 
@@ -110,7 +116,7 @@ export function LancamentoModal({
         } else if (categorias.length > 0) {
           setCategoriaId(categorias[0].id);
         }
-      } else if (tipo === 'despesa_provavel') {
+      } else if (tipo === 'despesa_provavel' || tipo === 'receita_provavel') {
         setTipo('receita');
         setRecebidoPagoEfetivado(true);
       }
@@ -121,7 +127,7 @@ export function LancamentoModal({
   React.useEffect(() => {
     if (isOpen) {
       // Set initial state based on active tipo
-      const cats = categorias.filter(c => c.tipo === (tipo === 'receita' ? 'receita' : 'despesa'));
+      const cats = categorias.filter(c => c.tipo === (tipo === 'receita' || tipo === 'receita_provavel' ? 'receita' : 'despesa'));
       if (cats.length > 0 && !categoriaId) {
         setCategoriaId(cats[0].id);
       }
@@ -184,11 +190,16 @@ export function LancamentoModal({
       }
     }
 
+    if (tipo === 'receita_provavel' && !contaId && contas.length > 0) {
+      window.showToast?.('Por favor, selecione uma conta.', 'erro');
+      return;
+    }
+
     let finalParticipantes = participantes;
     if (isShared) {
       if (participantes.length === 0) {
         window.showToast?.(
-          tipo === 'receita' 
+          tipo === 'receita' || tipo === 'receita_provavel'
             ? 'Por favor, adicione ao menos um participante para o reembolso.'
             : 'Por favor, adicione ao menos um participante para a despesa compartilhada.',
           'erro'
@@ -218,8 +229,8 @@ export function LancamentoModal({
     const payload: Omit<Lancamento, 'id'> = {
       tipo,
       valor: parsedValor,
-      recebidoPagoEfetivado: tipo === 'despesa_provavel' ? false : recebidoPagoEfetivado,
-      data: tipo === 'despesa_provavel' ? '' : getFinalDate(),
+      recebidoPagoEfetivado: isProvavel ? false : recebidoPagoEfetivado,
+      data: isProvavel ? '' : getFinalDate(),
       descricao: descricao.trim(),
       isShared,
       participantes: isShared ? finalParticipantes : undefined
@@ -258,6 +269,13 @@ export function LancamentoModal({
       if (provavelDestino === 'cartao' && cartaoId) {
         payload.cartaoId = cartaoId;
       } else if (contaId) {
+        payload.contaId = contaId;
+      }
+      payload.fixar = fixar;
+      payload.valorOriginal = parsedValor;
+    } else if (tipo === 'receita_provavel') {
+      payload.categoriaId = categoriaId;
+      if (contaId) {
         payload.contaId = contaId;
       }
       payload.fixar = fixar;
@@ -324,9 +342,22 @@ export function LancamentoModal({
         {/* Header Tabs */}
         <div id="modal-type-tabs" className="flex bg-[var(--bg-app)] border-b border-[var(--bg-tertiary)] p-1.5 text-sm font-medium gap-1.5">
           {onlyProvavel ? (
-            <div className="flex-1 py-2.5 px-3 text-center rounded-[12px] bg-[#6c00ff] text-white font-bold border border-[#6c00ff] shadow-sm text-xs sm:text-sm">
-              Despesa Indefinida
-            </div>
+            (['despesa_provavel', 'receita_provavel'] as LancamentoType[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => handleTipoChange(t)}
+                className={`flex-1 py-2.5 px-2 text-center rounded-[12px] transition-all duration-200 border text-xs sm:text-sm cursor-pointer ${
+                  tipo === t
+                    ? t === 'receita_provavel'
+                      ? 'bg-[#00a2ff] text-white font-bold border-[#00a2ff] shadow-sm'
+                      : 'bg-[#6c00ff] text-white font-bold border-[#6c00ff] shadow-sm'
+                    : 'text-[var(--text-discreto)] hover:text-[var(--text-general)] hover:bg-[var(--bg-primary)]/40 border-transparent bg-transparent'
+                }`}
+              >
+                {t === 'despesa_provavel' ? 'Despesa Indefinida' : 'Receita Indefinida'}
+              </button>
+            ))
           ) : (
             (['receita', 'despesa', 'despesa_cartao', 'transferencia'] as LancamentoType[]).map((t) => (
               <button
@@ -463,16 +494,20 @@ export function LancamentoModal({
                   </button>
                 </>
               )}
-              {tipo === 'despesa_provavel' && (
-                <span className="inline-block px-2.5 py-1 rounded-[10px] bg-[#6c00ff]/15 text-[#6c00ff] text-[10px] font-extrabold uppercase tracking-wider">
-                  Sem Data • Indefinida
+              {isProvavel && (
+                <span className={`inline-block px-2.5 py-1 rounded-[10px] text-[10px] font-extrabold uppercase tracking-wider ${
+                  tipo === 'receita_provavel'
+                    ? 'bg-[#00a2ff]/15 text-[#00a2ff]'
+                    : 'bg-[#6c00ff]/15 text-[#6c00ff]'
+                }`}>
+                  {tipo === 'receita_provavel' ? 'Sem Data • Receita Indefinida' : 'Sem Data • Despesa Indefinida'}
                 </span>
               )}
             </div>
           </div>
 
           {/* Shared / Reimbursement Toggle */}
-          {(tipo === 'despesa' || tipo === 'despesa_cartao' || tipo === 'receita' || tipo === 'despesa_provavel') && (
+          {(tipo === 'despesa' || tipo === 'despesa_cartao' || tipo === 'receita' || isProvavel) && (
             <div className="border-t border-b border-[var(--bg-tertiary)] py-4 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -480,7 +515,7 @@ export function LancamentoModal({
                   <div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold text-[var(--text-general)]">
-                        {tipo === 'receita' ? 'Reembolso' : 'Despesa Compartilhada'}
+                        {(tipo === 'receita' || tipo === 'receita_provavel') ? 'Reembolso' : 'Despesa Compartilhada'}
                       </span>
                       <button
                         type="button"
@@ -496,7 +531,7 @@ export function LancamentoModal({
                       </button>
                     </div>
                     <span className="text-xs text-[var(--text-discreto)]">
-                      {tipo === 'receita' 
+                      {(tipo === 'receita' || tipo === 'receita_provavel')
                         ? 'Atribuir ou abater reembolso de um participante' 
                         : 'Dividir esta despesa com outras pessoas'}
                     </span>
@@ -696,8 +731,8 @@ export function LancamentoModal({
             </div>
           )}
 
-          {/* Date Selector (hidden for Despesa Provável) */}
-          {tipo !== 'despesa_provavel' && (
+          {/* Date Selector (hidden for Lançamentos Indefinidos) */}
+          {!isProvavel && (
             <div>
               <span className="text-xs font-semibold text-[var(--text-discreto)] block mb-2">DATA</span>
               <div className="flex gap-2 text-sm">
@@ -908,12 +943,12 @@ export function LancamentoModal({
             </div>
           )}
 
-          {/* Fixar Toggle (Only for Despesa Provável) */}
-          {tipo === 'despesa_provavel' && (
+          {/* Fixar Toggle (Only for Lançamentos Indefinidos) */}
+          {isProvavel && (
             <div className="border-t border-[var(--bg-tertiary)] pt-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5">
-                  <Pin size={18} className="text-[#6c00ff] shrink-0 mt-0.5" />
+                  <Pin size={18} className={`${tipo === 'receita_provavel' ? 'text-[#00a2ff]' : 'text-[#6c00ff]'} shrink-0 mt-0.5`} />
                   <div>
                     <span className="text-sm font-semibold text-[var(--text-general)] block">Fixar</span>
                     <span className="text-xs text-[var(--text-discreto)]">
@@ -925,7 +960,9 @@ export function LancamentoModal({
                   type="button"
                   onClick={() => setFixar(!fixar)}
                   className={`toggle-switch rounded-full transition-colors shrink-0 ${
-                    fixar ? 'bg-[#6c00ff]' : 'bg-[var(--bg-tertiary)]'
+                    fixar
+                      ? (tipo === 'receita_provavel' ? 'bg-[#00a2ff]' : 'bg-[#6c00ff]')
+                      : 'bg-[var(--bg-tertiary)]'
                   }`}
                 >
                   <span
@@ -939,7 +976,7 @@ export function LancamentoModal({
           )}
 
           {/* Recurrence Toggles (Only for Receita, Despesa, Despesa de Cartão) */}
-          {tipo !== 'transferencia' && tipo !== 'despesa_provavel' && (
+          {tipo !== 'transferencia' && !isProvavel && (
             <div className="border-t border-[var(--bg-tertiary)] pt-4 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -1052,6 +1089,8 @@ export function LancamentoModal({
                 ? 'bg-[#d03c4d]'
                 : tipo === 'despesa_cartao'
                 ? 'bg-[#ed793a]'
+                : tipo === 'receita_provavel'
+                ? 'bg-[#00a2ff]'
                 : tipo === 'despesa_provavel'
                 ? 'bg-[#6c00ff]'
                 : 'bg-[#1c7ae4]'

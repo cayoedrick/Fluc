@@ -74,7 +74,9 @@ export function EditLancamentoModal({
   const isCard = lancamento.tipo === 'despesa_cartao';
   const isTransf = lancamento.tipo === 'transferencia';
   const isExpense = lancamento.tipo === 'despesa';
-  const isProvavel = lancamento.tipo === 'despesa_provavel';
+  const isDespesaProvavel = lancamento.tipo === 'despesa_provavel';
+  const isReceitaProvavel = lancamento.tipo === 'receita_provavel';
+  const isProvavel = isDespesaProvavel || isReceitaProvavel;
   const isCofDep = lancamento.tipo === 'deposito_cofrinho';
   const isCofRet = lancamento.tipo === 'retirada_cofrinho';
 
@@ -94,7 +96,7 @@ export function EditLancamentoModal({
 
     if (isShared && participantes.length === 0) {
       window.showToast?.(
-        isIncome 
+        isIncome || isReceitaProvavel
           ? 'Por favor, adicione ao menos um participante para o reembolso.'
           : 'Por favor, adicione ao menos um participante para a despesa compartilhada.',
         'erro'
@@ -160,7 +162,7 @@ export function EditLancamentoModal({
       } else {
         updated.valorOriginal = lancamento.valorOriginal !== undefined ? lancamento.valorOriginal : parsedValor;
       }
-      if (provavelDestino === 'cartao' && cartaoId) {
+      if (isDespesaProvavel && provavelDestino === 'cartao' && cartaoId) {
         updated.cartaoId = cartaoId;
         updated.contaId = undefined;
       } else {
@@ -333,8 +335,10 @@ export function EditLancamentoModal({
                   </>
                 )}
                 {isProvavel && (
-                  <span className="inline-block px-2.5 py-1 rounded-[10px] bg-[#6c00ff]/15 text-[#6c00ff] text-[10px] font-extrabold uppercase tracking-wider">
-                    Indefinida
+                  <span className={`inline-block px-2.5 py-1 rounded-[10px] text-[10px] font-extrabold uppercase tracking-wider ${
+                    isReceitaProvavel ? 'bg-[#00a2ff]/15 text-[#00a2ff]' : 'bg-[#6c00ff]/15 text-[#6c00ff]'
+                  }`}>
+                    {isReceitaProvavel ? 'Receita Indefinida' : 'Despesa Indefinida'}
                   </span>
                 )}
               </div>
@@ -375,8 +379,8 @@ export function EditLancamentoModal({
               </div>
             )}
 
-            {/* Probable Expense Destination Selector (Conta or Cartao) */}
-            {isProvavel && (
+            {/* Probable Expense Destination Selector (Conta or Cartao - only for Despesa Indefinida) */}
+            {isDespesaProvavel && (
               <div className="space-y-3">
                 <div>
                   <label className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block mb-1.5">
@@ -457,45 +461,54 @@ export function EditLancamentoModal({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
 
-                <div className="pt-2 border-t border-[var(--bg-tertiary)] space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-start gap-2">
-                      <Pin size={16} className="text-[#6c00ff] shrink-0 mt-0.5" />
-                      <div>
-                        <span className="text-sm font-semibold text-[var(--text-general)] block">Fixar</span>
-                        <span className="text-xs text-[var(--text-discreto)]">
-                          Repetir automaticamente com o valor original sempre que for finalizado
-                        </span>
-                      </div>
+            {/* Fixar Toggle for both Despesa Indefinida and Receita Indefinida */}
+            {isProvavel && (
+              <div className="pt-2 border-t border-[var(--bg-tertiary)] space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-2">
+                    <Pin size={16} className={`${isReceitaProvavel ? 'text-[#00a2ff]' : 'text-[#6c00ff]'} shrink-0 mt-0.5`} />
+                    <div>
+                      <span className="text-sm font-semibold text-[var(--text-general)] block">Fixar</span>
+                      <span className="text-xs text-[var(--text-discreto)]">
+                        Repetir automaticamente com o valor original sempre que for finalizado
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setFixar(!fixar)}
-                      className={`toggle-switch rounded-full transition-colors shrink-0 ${
-                        fixar ? 'bg-[#6c00ff]' : 'bg-[var(--bg-tertiary)]'
-                      }`}
-                    >
-                      <span
-                        className={`absolute top-[2px] left-[2px] w-5 h-5 bg-white rounded-full transition-transform ${
-                          fixar ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
                   </div>
-                  {fixar && lancamento.valorOriginal !== undefined && Math.abs(lancamento.valorOriginal - (parseCurrencyInput(valor) || 0)) >= 0.01 && (
-                    <p className="text-[11px] font-bold text-[#6c00ff] bg-[#6c00ff]/10 border border-[#6c00ff]/20 rounded-[10px] px-3 py-1.5">
-                      Valor original ao repetir: R$ {formatCurrency(lancamento.valorOriginal)}
-                    </p>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFixar(!fixar)}
+                    className={`toggle-switch rounded-full transition-colors shrink-0 ${
+                      fixar
+                        ? (isReceitaProvavel ? 'bg-[#00a2ff]' : 'bg-[#6c00ff]')
+                        : 'bg-[var(--bg-tertiary)]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-[2px] left-[2px] w-5 h-5 bg-white rounded-full transition-transform ${
+                        fixar ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
                 </div>
+                {fixar && lancamento.valorOriginal !== undefined && Math.abs(lancamento.valorOriginal - (parseCurrencyInput(valor) || 0)) >= 0.01 && (
+                  <p className={`text-[11px] font-bold rounded-[10px] px-3 py-1.5 border ${
+                    isReceitaProvavel
+                      ? 'text-[#00a2ff] bg-[#00a2ff]/10 border-[#00a2ff]/20'
+                      : 'text-[#6c00ff] bg-[#6c00ff]/10 border-[#6c00ff]/20'
+                  }`}>
+                    Valor original ao repetir: R$ {formatCurrency(lancamento.valorOriginal)}
+                  </p>
+                )}
               </div>
             )}
 
             {/* Account / Card selectors */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Account from (or normal Account) */}
-              {(isIncome || isExpense || isTransf) && (
+              {(isIncome || isExpense || isTransf || isReceitaProvavel) && (
                 <div>
                   <label className="text-[10px] font-bold text-[var(--text-discreto)] uppercase tracking-wider block mb-1.5">
                     {isTransf ? 'Conta de Origem' : 'Conta Bancária'}
@@ -598,7 +611,7 @@ export function EditLancamentoModal({
                     <div>
                       <div className="flex items-center gap-1.5">
                         <span className="text-sm font-semibold text-[var(--text-general)]">
-                          {isIncome ? 'Reembolso' : 'Despesa Compartilhada'}
+                          {(isIncome || isReceitaProvavel) ? 'Reembolso' : 'Despesa Compartilhada'}
                         </span>
                         <button
                           type="button"
@@ -614,7 +627,7 @@ export function EditLancamentoModal({
                         </button>
                       </div>
                       <span className="text-xs text-[var(--text-discreto)]">
-                        {isIncome 
+                        {(isIncome || isReceitaProvavel)
                           ? 'Atribuir ou abater reembolso de um participante' 
                           : 'Dividir esta despesa com outras pessoas'}
                       </span>
@@ -825,7 +838,9 @@ export function EditLancamentoModal({
                     ? 'bg-[#d03c4d]'
                     : isCard
                     ? 'bg-[#ed793a]'
-                    : isProvavel
+                    : isReceitaProvavel
+                    ? 'bg-[#00a2ff]'
+                    : isDespesaProvavel
                     ? 'bg-[#6c00ff]'
                     : 'bg-[#1c7ae4]'
                 }`}
